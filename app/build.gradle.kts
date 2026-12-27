@@ -25,7 +25,7 @@ android {
     // Stable signing: a shared keystore (gitignored; provided by CI from a
     // secret) so local and CI builds have ONE signature — phone updates
     // install in place instead of hitting a signature mismatch.
-    val keystoreFile = rootProject.file("app/octobot-upload.jks")
+    val keystoreFile = rootProject.file("app/octobot-upload.p12")
     if (keystoreFile.exists()) {
         signingConfigs {
             create("stable") {

@@ -44,7 +44,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.OCTOBOT_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.OCTOBOT_KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > app/octobot-upload.jks
+          echo "$KEYSTORE_B64" | base64 -d > app/octobot-upload.p12
           cat > local.properties <<EOF
           SUPABASE_URL=$SUPABASE_URL
           SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
