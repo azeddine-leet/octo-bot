@@ -1,0 +1,44 @@
+# Gradle / Android Studio
+*.iml
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+/captures
+.externalNativeBuild
+.cxx
+
+# OS
+.DS_Store
+
+# Build outputs
+*.apk
+*.aab
+*.dex
+*.ap_
+app/release/
+
+# Signing keys & credentials (confidential)
+*.keystore
+*.jks
+*.p12
+*.pkcs12
+*.pem
+secrets.properties
+keystore.properties
+gradle.properties.local
+*.env
+.env
+.env.*
+
+# Certificates & traffic captures (confidential)
+*.crt
+*.cer
+*.der
+*.pcap
+*.pcapng
+
+# Dumps & logs
+*.hprof
+*.log

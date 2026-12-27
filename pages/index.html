@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OctoBot — Install</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f4fe; --card: #ffffff; --fg: #1b1a22; --muted: #4a4658;
+      --accent: #6a4df4; --accent-fg: #ffffff; --ring: #e84c7b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14121d; --card: #1c1a26; --fg: #e6e3ef; --muted: #c9c4da;
+        --accent: #c9bcff; --accent-fg: #24105e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--fg);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px 16px;
+    }
+    main { max-width: 420px; width: 100%; text-align: center; }
+    .logo {
+      width: 88px; height: 88px; margin: 0 auto 14px; border-radius: 50%;
+      background: linear-gradient(135deg, #6a4df4, #e84c7b);
+      display: flex; align-items: center; justify-content: center; font-size: 42px;
+      box-shadow: 0 0 0 8px rgba(106, 77, 244, .12);
+    }
+    h1 { font-size: 28px; margin-bottom: 4px; }
+    p.tag { color: var(--muted); margin-bottom: 24px; font-size: 15px; }
+    a.dl {
+      display: block; background: var(--accent); color: var(--accent-fg);
+      padding: 16px 20px; border-radius: 999px; font-size: 18px; font-weight: 600;
+      text-decoration: none; margin-bottom: 28px;
+      box-shadow: 0 6px 20px rgba(106, 77, 244, .25);
+    }
+    a.dl:active { transform: scale(.98); }
+    .steps { text-align: left; background: var(--card); border-radius: 16px; padding: 18px; }
+    .steps h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+    .steps ol { list-style: none; counter-reset: s; }
+    .steps li { counter-increment: s; display: flex; gap: 12px; margin-bottom: 12px; font-size: 14.5px; line-height: 1.45; }
+    .steps li:last-child { margin-bottom: 0; }
+    .steps li::before {
+      content: counter(s); flex: 0 0 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); color: var(--accent-fg);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700;
+    }
+    p.note { color: var(--muted); font-size: 12.5px; margin-top: 22px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logo">🐙</div>
+    <h1>OctoBot</h1>
+    <p class="tag">Anonymous Q&amp;A — latest build, straight to your phone</p>
+    <a class="dl" href="https://github.com/azeddine-leet/octo-bot/releases/latest/download/octobot.apk">⬇ Download octobot.apk</a>
+    <div class="steps">
+      <h2>First time only</h2>
+      <ol>
+        <li>Allow your browser to install apps (Settings → Apps → your browser → Install unknown apps)</li>
+        <li>Tap <b>Download</b> above</li>
+        <li>Open the downloaded <b>octobot.apk</b> and tap <b>Install</b></li>
+      </ol>
+    </div>
+    <p class="note">Updates are signed with the same key, so each new download installs over the previous one — your account stays signed in.</p>
+  </main>
+</body>
+</html>

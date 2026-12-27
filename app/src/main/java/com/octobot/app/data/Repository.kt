@@ -1,0 +1,37 @@
+package com.octobot.app.data
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The single surface the UI depends on. [SupabaseRepository] is the production
+ * implementation (cloud Postgres + Edge Functions); [LocalRepository] keeps the
+ * original offline demo working for UI development without a network.
+ */
+interface Repository {
+    val state: StateFlow<AppState>
+
+    /** Restores any persisted session and loads the initial data. */
+    suspend fun init()
+
+    suspend fun signUp(email: String, password: String, profile: NewProfile): Result<Unit>
+    suspend fun signIn(email: String, password: String): Result<Unit>
+    suspend fun signOut()
+
+    /** Re-fetches profiles + feed + inbox from the backend. */
+    suspend fun refresh()
+
+    suspend fun updateProfile(user: User): Result<Unit>
+    suspend fun ask(toUserId: String, text: String): Result<Unit>
+    suspend fun answer(questionId: String, text: String): Result<Unit>
+    suspend fun toggleLike(questionId: String): Result<Unit>
+
+    /** Posts a new story (replaces the user's active story, if any). */
+    suspend fun postStory(text: String): Result<Unit>
+    suspend fun deleteStory(): Result<Unit>
+    suspend fun toggleStoryLike(storyId: String): Result<Unit>
+}
+
+/** Single place to pick the production backend. */
+object Repositories {
+    val default: Repository by lazy { SupabaseRepository() }
+}

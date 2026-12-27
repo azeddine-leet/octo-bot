@@ -1,0 +1,135 @@
+package com.octobot.app.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.octobot.app.MainViewModel
+import com.octobot.app.data.AppState
+import kotlinx.coroutines.launch
+
+@Composable
+fun OctoBotApp(vm: MainViewModel = viewModel()) {
+    val state by vm.state.collectAsState()
+    val initialized by vm.initialized.collectAsState()
+    val nav = rememberNavController()
+
+    // Wait for the persisted session to be restored before deciding where to go.
+    if (!initialized) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val loggedIn = state.myUser != null
+    LaunchedEffect(loggedIn) {
+        when (nav.currentDestination?.route) {
+            "onboarding" -> if (loggedIn) nav.navigate("main") { popUpTo("onboarding") { inclusive = true } }
+            "main" -> if (!loggedIn) nav.navigate("onboarding") { popUpTo("main") { inclusive = true } }
+        }
+    }
+
+    NavHost(
+        navController = nav,
+        startDestination = if (loggedIn) "main" else "onboarding",
+    ) {
+        composable("onboarding") { OnboardingScreen(vm = vm) }
+        composable("main") { MainScreen(vm = vm, state = state) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(vm: MainViewModel, state: AppState) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val pendingCount = remember(state.questions, state.myUser) {
+        state.myUser?.let { me -> state.questions.count { it.toUserId == me.id && it.answerText.isEmpty() } } ?: 0
+    }
+
+    // Surface action errors (ask/answer/like) as snackbars.
+    val error by vm.error.collectAsState()
+    LaunchedEffect(error) {
+        error?.let {
+            snackbarHostState.showSnackbar(it)
+            vm.clearError()
+        }
+    }
+
+    val tabs = listOf(
+        Triple("Feed", Icons.Filled.Home, 0),
+        Triple("Ask", Icons.Filled.Send, 0),
+        Triple("Inbox", Icons.Filled.Email, pendingCount),
+        Triple("Profile", Icons.Filled.Person, 0),
+    )
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            CenterAlignedTopAppBar(title = { Text("OctoBot", style = MaterialTheme.typography.titleLarge) })
+        },
+        bottomBar = {
+            NavigationBar {
+                tabs.forEachIndexed { index, (label, icon, badge) ->
+                    NavigationBarItem(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        icon = {
+                            if (badge > 0) {
+                                BadgedBox(badge = { Badge { Text("$badge") } }) {
+                                    Icon(icon, contentDescription = label)
+                                }
+                            } else {
+                                Icon(icon, contentDescription = label)
+                            }
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding)) {
+            when (tab) {
+                0 -> FeedScreen(state = state, vm = vm)
+                1 -> AskScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
+                2 -> InboxScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
+                3 -> ProfileScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
+            }
+        }
+    }
+}
