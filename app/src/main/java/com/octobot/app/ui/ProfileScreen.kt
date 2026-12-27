@@ -108,6 +108,29 @@ fun ProfileScreen(
                             if (myStory != null) viewingStoryId = myStory.id else showStoryEditor = true
                         },
                     )
+                    Spacer(Modifier.height(10.dp))
+                    // Prominent story affordance — the ring alone was too easy to miss.
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable {
+                            if (myStory != null) viewingStoryId = myStory.id else showStoryEditor = true
+                        },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (myStory != null) "👀" else "✨", fontSize = 14.sp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (myStory != null) "Your story · ${storyTimeLeft(myStory.createdAt)} left"
+                                else "Add a story — share a thought",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(me.displayName, style = MaterialTheme.typography.headlineSmall)
                     Text("@${me.username}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)

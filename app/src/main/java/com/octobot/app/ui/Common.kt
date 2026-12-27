@@ -22,10 +22,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,8 @@ import com.octobot.app.data.User
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 val AVATAR_COLORS = listOf("#6A4DF4", "#E84C7B", "#00A896", "#FF9F43", "#3D7BFD", "#2FA95C")
 val AVATAR_EMOJIS = listOf("🐙", "🦊", "🐼", "🌙", "🐸", "🦉", "🐨", "🤖", "🦄", "🐯", "👾", "🔥")
@@ -98,7 +105,22 @@ fun timeAgo(timestamp: Long): String {
 }
 
 @Composable
-fun QuestionCard(q: Question, answerer: User?, vm: MainViewModel, showAuthor: Boolean) {
+fun QuestionCard(
+    q: Question,
+    answerer: User?,
+    vm: MainViewModel,
+    showAuthor: Boolean,
+    snackbarHostState: SnackbarHostState? = null,
+    scope: CoroutineScope? = null,
+) {
+    val state by vm.state.collectAsState()
+    var viewingStoryId by remember { mutableStateOf<String?>(null) }
+    var messageTarget by remember { mutableStateOf<User?>(null) }
+    val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
+    val answererStory = remember(state.stories, answerer) {
+        if (answerer != null) state.stories.firstOrNull { it.userId == answerer.id } else null
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -107,7 +129,12 @@ fun QuestionCard(q: Question, answerer: User?, vm: MainViewModel, showAuthor: Bo
         Column(Modifier.padding(16.dp)) {
             if (showAuthor && answerer != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    UserAvatar(answerer, 36.dp)
+                    StoryAvatar(
+                        user = answerer,
+                        size = 36.dp,
+                        hasStory = answererStory != null,
+                        onClick = answererStory?.let { { viewingStoryId = answererStory.id } },
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(answerer.displayName, style = MaterialTheme.typography.titleSmall)
@@ -147,6 +174,35 @@ fun QuestionCard(q: Question, answerer: User?, vm: MainViewModel, showAuthor: Bo
                 )
             }
         }
+    }
+
+    // Story interactions from the feed: view + like, or message the author.
+    viewingStory?.let { story ->
+        val owner = answerer ?: return@let
+        StoryViewerDialog(
+            story = story,
+            owner = owner,
+            onDismiss = { viewingStoryId = null },
+            onToggleLike = { vm.toggleStoryLike(story.id) },
+            onMessage = {
+                viewingStoryId = null
+                messageTarget = owner
+            },
+            onDelete = null,
+        )
+    }
+    messageTarget?.let { target ->
+        AskQuestionDialog(
+            target = target,
+            onDismiss = { messageTarget = null },
+            onSend = { text ->
+                vm.ask(target.id, text)
+                scope?.launch {
+                    snackbarHostState?.showSnackbar("Question sent to @${target.username} — they'll never know it was you 🤫")
+                }
+                messageTarget = null
+            },
+        )
     }
 }
 

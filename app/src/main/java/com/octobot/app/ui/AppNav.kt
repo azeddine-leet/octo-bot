@@ -125,7 +125,7 @@ fun MainScreen(vm: MainViewModel, state: AppState) {
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> FeedScreen(state = state, vm = vm)
+                0 -> FeedScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
                 1 -> AskScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
                 2 -> InboxScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
                 3 -> ProfileScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)

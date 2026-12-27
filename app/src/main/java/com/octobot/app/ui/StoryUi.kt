@@ -80,11 +80,12 @@ fun StoryAvatar(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(22.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary),
+                    .background(MaterialTheme.colorScheme.secondary)
+                    .border(2.dp, Color.White, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text("+", color = Color.White, fontSize = 14.sp) }
+            ) { Text("+", color = Color.White, fontSize = 15.sp) }
         }
     }
 }
@@ -180,6 +181,40 @@ fun StoryEditorDialog(onDismiss: () -> Unit, onPost: (String) -> Unit) {
                 onClick = { if (text.isNotBlank()) onPost(text.trim()) },
                 enabled = text.isNotBlank(),
             ) { Text("Post") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** The anonymous-question dialog — shared by the Ask tab and story viewers. */
+@Composable
+fun AskQuestionDialog(target: User, onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ask ${target.displayName}") },
+        text = {
+            Column {
+                Text(
+                    "Your question is anonymous.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(300) },
+                    placeholder = { Text("Type your question…") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (text.isNotBlank()) onSend(text.trim()) },
+                enabled = text.isNotBlank(),
+            ) { Text("Send") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

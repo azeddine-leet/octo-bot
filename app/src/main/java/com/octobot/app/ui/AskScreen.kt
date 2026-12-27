@@ -174,36 +174,3 @@ fun AskScreen(
         )
     }
 }
-
-@Composable
-private fun AskQuestionDialog(target: User, onDismiss: () -> Unit, onSend: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ask ${target.displayName}") },
-        text = {
-            Column {
-                Text(
-                    "Your question is anonymous.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(300) },
-                    placeholder = { Text("Type your question…") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (text.isNotBlank()) onSend(text.trim()) },
-                enabled = text.isNotBlank(),
-            ) { Text("Send") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
