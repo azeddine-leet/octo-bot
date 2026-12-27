@@ -118,6 +118,19 @@ class LocalRepository(context: Context) : Repository {
             Result.success(Unit)
         }
 
+    override suspend fun setBlocked(userId: String, blocked: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            update {
+                it.copy(
+                    blockedIds = if (blocked) (it.blockedIds + userId).distinct() else it.blockedIds - userId,
+                )
+            }
+            Result.success(Unit)
+        }
+
+    override suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit> =
+        Result.success(Unit) // offline demo has no moderation backend
+
     // ---- mutators ----
 
     private fun createProfile(profile: NewProfile) {
@@ -167,10 +180,12 @@ class LocalRepository(context: Context) : Repository {
         val users = JSONArray().apply { s.users.forEach { put(userToJson(it)) } }
         val questions = JSONArray().apply { s.questions.forEach { put(questionToJson(it)) } }
         val stories = JSONArray().apply { s.stories.forEach { put(storyToJson(it)) } }
+        val blocked = JSONArray().apply { s.blockedIds.forEach { put(it) } }
         return JSONObject()
             .put("users", users)
             .put("questions", questions)
             .put("stories", stories)
+            .put("blocked", blocked)
             .toString()
     }
 
@@ -182,6 +197,7 @@ class LocalRepository(context: Context) : Repository {
         .put("color", u.colorHex)
         .put("bio", u.bio)
         .put("tags", JSONArray(u.tags))
+        .put("allowQuestions", u.allowQuestions)
 
     private fun questionToJson(q: Question) = JSONObject()
         .put("id", q.id)
@@ -207,8 +223,9 @@ class LocalRepository(context: Context) : Repository {
         val users = j.getJSONArray("users").let { arr -> (0 until arr.length()).map { userFromJson(arr.getJSONObject(it)) } }
         val questions = j.getJSONArray("questions").let { arr -> (0 until arr.length()).map { questionFromJson(arr.getJSONObject(it)) } }
         val stories = j.optJSONArray("stories")?.let { arr -> (0 until arr.length()).map { storyFromJson(arr.getJSONObject(it)) } } ?: emptyList()
+        val blockedIds = j.optJSONArray("blocked")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()
         val cutoff = System.currentTimeMillis() - STORY_TTL_MS
-        return AppState(users.firstOrNull { it.id == "u_me" }, users, questions, stories.filter { it.createdAt > cutoff })
+        return AppState(users.firstOrNull { it.id == "u_me" }, users, questions, stories.filter { it.createdAt > cutoff }, blockedIds)
     }
 
     private fun userFromJson(j: JSONObject) = User(
@@ -219,6 +236,7 @@ class LocalRepository(context: Context) : Repository {
         colorHex = j.optString("color"),
         bio = j.optString("bio"),
         tags = j.optJSONArray("tags")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList(),
+        allowQuestions = j.optBoolean("allowQuestions", true),
     )
 
     private fun questionFromJson(j: JSONObject) = Question(

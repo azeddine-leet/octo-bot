@@ -29,6 +29,12 @@ interface Repository {
     suspend fun postStory(text: String): Result<Unit>
     suspend fun deleteStory(): Result<Unit>
     suspend fun toggleStoryLike(storyId: String): Result<Unit>
+
+    /** Block/unblock a profile: their questions to me are dropped server-side. */
+    suspend fun setBlocked(userId: String, blocked: Boolean): Result<Unit>
+
+    /** File a report on content. Stored insert-only; triaged with the service role. */
+    suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit>
 }
 
 /** Single place to pick the production backend. */

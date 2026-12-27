@@ -19,6 +19,21 @@ demo backend (`LocalRepository`) for UI development.
 Anonymity is structural: questions store the asker for integrity but no role can ever read
 `asker_id` — the receiver never learns who asked. RLS scopes the inbox to the recipient.
 
+## Privacy model (honest version)
+
+- **What "anonymous" means:** askers are unlinkable to *users* — recipients and other users
+  can never see who asked. The **operator** (project owner, with the service role) *can*
+  attribute auth IDs for enforcement (blocks, quotas, suspensions) — absolute
+  operator-blind anonymity is incompatible with per-user safety controls.
+- **Enforced server-side:** blocking (either direction silently drops inbound questions),
+  inbox pause, and rate limits (15 questions/hour/asker, 2/day per recipient, 50 pending
+  inbox cap) all live in Postgres triggers — not in the client.
+- **Reports:** stored insert-only, never readable by users; reporter identity is never
+  revealed. Triaged via the Supabase dashboard (service role).
+- **Verification:** `scripts/anonymity_check.py` asserts on every CI run that the
+  authenticated role cannot SELECT `asker_id`, that no view exposes it, and that reports
+  are not user-readable.
+
 ## Backend (Supabase)
 
 - **Auth** — email/password sign-up; each profile is addressed only by username. Emails live in

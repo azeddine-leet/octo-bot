@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.octobot.app.MainViewModel
 import com.octobot.app.data.AppState
+import com.octobot.app.data.Story
 import com.octobot.app.data.User
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,6 +53,8 @@ fun AskScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<User?>(null) }
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
+    var blockingUser by remember { mutableStateOf<User?>(null) }
+    var reportingStory by remember { mutableStateOf<Story?>(null) }
     val me = state.myUser
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
     val viewingStoryOwner = viewingStory?.let { s -> state.users.firstOrNull { it.id == s.userId } }
@@ -103,6 +106,7 @@ fun AskScreen(
         ) {
             items(users, key = { it.id }) { u ->
                 val story = state.stories.firstOrNull { it.userId == u.id }
+                val blocked = state.blockedIds.contains(u.id)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -136,7 +140,22 @@ fun AskScreen(
                                 }
                             }
                         }
-                        Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        if (u.id != me?.id) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    if (blocked) "Blocked ✓" else "Block",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable {
+                                        if (blocked) vm.setBlocked(u.id, false) else blockingUser = u
+                                    },
+                                )
+                            }
+                        } else {
+                            Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
@@ -171,6 +190,41 @@ fun AskScreen(
                 selected = owner
             },
             onDelete = null,
+            onReport = { reportingStory = story },
+        )
+    }
+
+    reportingStory?.let { story ->
+        ReportDialog(
+            contentLabel = "story",
+            onDismiss = { reportingStory = null },
+            onSubmit = { reason ->
+                vm.report("story", story.id, story.text, reason)
+                scope.launch { snackbarHostState.showSnackbar("Thanks — reported. We'll take a look. 🛡️") }
+                reportingStory = null
+            },
+        )
+    }
+
+    blockingUser?.let { u ->
+        AlertDialog(
+            onDismissRequest = { blockingUser = null },
+            title = { Text("Block @${u.username}?") },
+            text = {
+                Text(
+                    "They won't be able to send you questions anymore, and they won't be told. You can unblock them anytime from their row.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.setBlocked(u.id, true)
+                        blockingUser = null
+                    },
+                ) { Text("Block", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { blockingUser = null }) { Text("Cancel") } },
         )
     }
 }

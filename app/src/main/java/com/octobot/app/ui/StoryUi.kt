@@ -99,6 +99,7 @@ fun StoryViewerDialog(
     onToggleLike: () -> Unit,
     onMessage: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onReport: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -140,6 +141,9 @@ fun StoryViewerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
+                if (onReport != null) {
+                    TextButton(onClick = onReport) { Text("Report") }
+                }
                 if (onMessage != null) {
                     TextButton(onClick = onMessage) { Text("Message 💬") }
                 }
@@ -215,6 +219,73 @@ fun AskQuestionDialog(target: User, onDismiss: () -> Unit, onSend: (String) -> U
                 onClick = { if (text.isNotBlank()) onSend(text.trim()) },
                 enabled = text.isNotBlank(),
             ) { Text("Send") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private val REPORT_REASONS = listOf(
+    "Spam or scam",
+    "Harassment or bullying",
+    "Sexual content",
+    "Hate speech",
+    "Self-harm",
+    "Something else",
+)
+
+/** File a report: pick a reason, optionally add a note. Reports are anonymous. */
+@Composable
+fun ReportDialog(contentLabel: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Report $contentLabel") },
+        text = {
+            Column {
+                Text(
+                    "Reports are anonymous — the poster is never told who reported.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                REPORT_REASONS.forEach { reason ->
+                    val chosen = selected == reason
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (chosen) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clickable { selected = reason }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (chosen) "●" else "○",
+                            color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(reason, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(200) },
+                    placeholder = { Text("Anything else? (optional)") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val reason = selected ?: return@TextButton
+                    onSubmit(if (note.isBlank()) reason else "$reason — ${note.trim()}")
+                },
+                enabled = selected != null,
+            ) { Text("Submit") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

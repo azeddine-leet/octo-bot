@@ -108,11 +108,16 @@ class SupabaseRepository : Repository {
             val inboxD = async { client.from("inbox_questions").select().decodeList<QuestionRow>() }
             val storiesD = async { client.from("stories").select().decodeList<StoryRow>() }
             val storyLikesD = async { client.from("story_likes").select().decodeList<StoryLikeRow>() }
+            // Graceful if the blocks table isn't deployed yet (pre-migration builds).
+            val blocksD = async {
+                runCatching { client.from("blocks").select().decodeList<BlockRow>() }.getOrDefault(emptyList())
+            }
             val profiles = profilesD.await()
             // My answered questions appear in both views; dedupe before merging.
             val questions = (feedD.await() + inboxD.await()).distinctBy { it.id }
             val stories = storiesD.await()
             val likes = storyLikesD.await()
+            val blocks = blocksD.await()
             val cutoff = System.currentTimeMillis() - STORY_TTL_MS
             _state.value = AppState(
                 myUser = profiles.firstOrNull { it.id == uid }?.toModel(),
@@ -122,6 +127,7 @@ class SupabaseRepository : Repository {
                     .filter { Instant.parse(it.createdAt).toEpochMilli() > cutoff }
                     .map { it.toModel(likes.count { l -> l.storyId == it.id }, likes.any { l -> l.storyId == it.id && l.userId == uid }) }
                     .sortedByDescending { it.createdAt },
+                blockedIds = blocks.filter { it.blockerId == uid }.map { it.blockedId },
             )
         }
     }
@@ -177,10 +183,41 @@ class SupabaseRepository : Repository {
                 set("color_hex", user.colorHex)
                 set("bio", user.bio)
                 set("tags", user.tags)
+                set("allow_questions", user.allowQuestions)
             }) {
                 filter { eq("id", user.id) }
             }
             refresh()
+        }
+
+    override suspend fun setBlocked(userId: String, blocked: Boolean): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id ?: return@repo
+            if (blocked) {
+                runCatching {
+                    client.from("blocks").insert(BlockRow(blockerId = uid, blockedId = userId))
+                }
+            } else {
+                client.from("blocks").delete {
+                    filter {
+                        eq("blocker_id", uid)
+                        eq("blocked_id", userId)
+                    }
+                }
+            }
+            refresh()
+        }
+
+    override suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit> =
+        repo {
+            client.from("reports").insert(
+                NewReportRow(
+                    contentType = contentType,
+                    contentId = contentId,
+                    contentText = contentText,
+                    reason = reason,
+                ),
+            )
         }
 
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
@@ -258,6 +295,7 @@ class SupabaseRepository : Repository {
         @SerialName("color_hex") val colorHex: String,
         val bio: String,
         val tags: List<String> = emptyList(),
+        @SerialName("allow_questions") val allowQuestions: Boolean = true,
     )
 
     @Serializable
@@ -303,6 +341,20 @@ class SupabaseRepository : Repository {
     )
 
     @Serializable
+    private data class BlockRow(
+        @SerialName("blocker_id") val blockerId: String,
+        @SerialName("blocked_id") val blockedId: String,
+    )
+
+    @Serializable
+    private data class NewReportRow(
+        @SerialName("content_type") val contentType: String,
+        @SerialName("content_id") val contentId: String,
+        @SerialName("content_text") val contentText: String,
+        val reason: String,
+    )
+
+    @Serializable
     private data class NewQuestionRow(
         @SerialName("to_user_id") val toUserId: String,
         val text: String,
@@ -322,6 +374,7 @@ class SupabaseRepository : Repository {
         colorHex = colorHex,
         bio = bio,
         tags = tags,
+        allowQuestions = allowQuestions,
     )
 
     private fun StoryRow.toModel(likes: Int, likedByMe: Boolean) = Story(

@@ -9,6 +9,8 @@ data class User(
     val bio: String,
     /** Interest tags, max 15 — public profile flavor, searchable. */
     val tags: List<String> = emptyList(),
+    /** False = this user has paused anonymous questions (drop silently server-side). */
+    val allowQuestions: Boolean = true,
 )
 
 data class Question(
@@ -41,6 +43,8 @@ data class AppState(
     val users: List<User>,
     val questions: List<Question>,
     val stories: List<Story> = emptyList(),
+    /** Profile ids I have blocked (my own block list only). */
+    val blockedIds: List<String> = emptyList(),
 )
 
 /** Everything needed to create a profile at sign-up. Email/password live only in Supabase Auth. */

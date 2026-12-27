@@ -85,6 +85,15 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         repo.toggleStoryLike(storyId).onFailure { error.value = it.message }
     }
 
+    fun setBlocked(userId: String, blocked: Boolean) = viewModelScope.launch {
+        repo.setBlocked(userId, blocked).onFailure { error.value = it.message }
+    }
+
+    fun report(contentType: String, contentId: String, contentText: String, reason: String) =
+        viewModelScope.launch {
+            repo.report(contentType, contentId, contentText, reason).onFailure { error.value = it.message }
+        }
+
     private fun runAuth(block: suspend () -> Result<Unit>) = viewModelScope.launch {
         busy.value = true
         error.value = null

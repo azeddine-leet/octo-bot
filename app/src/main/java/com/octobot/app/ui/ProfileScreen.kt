@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -170,6 +171,29 @@ fun ProfileScreen(
                         StatCell(myAnswers.size, "answers")
                         StatCell(receivedCount, "questions")
                         StatCell(likesReceived, "likes")
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    // Inbox pause: drop anonymous questions silently while off.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Accept anonymous questions", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "While off, new questions are silently dropped — nobody is told.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = me.allowQuestions,
+                            onCheckedChange = { vm.updateProfile(me.copy(allowQuestions = it)) },
+                        )
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

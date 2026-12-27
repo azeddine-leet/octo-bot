@@ -1,6 +1,7 @@
 package com.octobot.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,6 +117,8 @@ fun QuestionCard(
     val state by vm.state.collectAsState()
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
     var messageTarget by remember { mutableStateOf<User?>(null) }
+    var reportingStory by remember { mutableStateOf<com.octobot.app.data.Story?>(null) }
+    var reportingQuestion by remember { mutableStateOf(false) }
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
     val answererStory = remember(state.stories, answerer) {
         if (answerer != null) state.stories.firstOrNull { it.userId == answerer.id } else null
@@ -166,6 +169,15 @@ fun QuestionCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (showAuthor) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Report",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { reportingQuestion = true },
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     timeAgo(q.answeredAt),
@@ -189,6 +201,7 @@ fun QuestionCard(
                 messageTarget = owner
             },
             onDelete = null,
+            onReport = { reportingStory = story },
         )
     }
     messageTarget?.let { target ->
@@ -201,6 +214,28 @@ fun QuestionCard(
                     snackbarHostState?.showSnackbar("Question sent to @${target.username} — they'll never know it was you 🤫")
                 }
                 messageTarget = null
+            },
+        )
+    }
+    reportingStory?.let { story ->
+        ReportDialog(
+            contentLabel = "story",
+            onDismiss = { reportingStory = null },
+            onSubmit = { reason ->
+                vm.report("story", story.id, story.text, reason)
+                scope?.launch { snackbarHostState?.showSnackbar("Thanks — reported. We'll take a look. 🛡️") }
+                reportingStory = null
+            },
+        )
+    }
+    if (reportingQuestion) {
+        ReportDialog(
+            contentLabel = "answer",
+            onDismiss = { reportingQuestion = false },
+            onSubmit = { reason ->
+                vm.report("question", q.id, q.text, reason)
+                scope?.launch { snackbarHostState?.showSnackbar("Thanks — reported. We'll take a look. 🛡️") }
+                reportingQuestion = false
             },
         )
     }
