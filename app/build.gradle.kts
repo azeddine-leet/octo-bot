@@ -96,6 +96,8 @@ dependencies {
     implementation(libs.supabase.auth)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.security.crypto)
+    implementation(libs.okhttp.dnsoverhttps)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 

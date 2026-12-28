@@ -1,6 +1,11 @@
 package com.octobot.app.data
 
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.octobot.app.BuildConfig
+import com.russhwolf.settings.Settings
+import com.russhwolf.settings.SharedPreferencesSettings
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.SettingsSessionManager
@@ -10,6 +15,8 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.serializer.KotlinXSerializer
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +25,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 /**
  * Production repository: Supabase Auth (email/password) + PostgREST over the
@@ -25,10 +33,16 @@ import java.time.Instant
  * and views — this client only ever sees what it is allowed to see (the
  * `asker_id` column is not even selectable by the authenticated role).
  *
- * Sessions persist automatically via [SettingsSessionManager] (SharedPreferences
- * under the hood), so users stay signed in across restarts.
+ * Network hardening: explicit timeouts sized for cellular latency, OkHttp
+ * connection retries, and [ResilientDns] (system DNS with DNS-over-HTTPS
+ * fallback) so flaky or blocking carrier resolvers don't break the app.
+ *
+ * Sessions: stored AES-encrypted at rest (Android Keystore master key) and
+ * refreshed automatically; invalid sessions are cleared quietly.
  */
-class SupabaseRepository : Repository {
+class SupabaseRepository(context: Context) : Repository {
+
+    private val appContext = context.applicationContext
 
     // Lazy: building the client with an empty config would throw at construction;
     // init() validates the config first and reports a friendly error instead.
@@ -38,9 +52,12 @@ class SupabaseRepository : Repository {
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY,
         ) {
             defaultSerializer = KotlinXSerializer(Json { ignoreUnknownKeys = true })
+            httpEngine = createOkHttpEngine()
             install(Auth) {
-                sessionManager = SettingsSessionManager()
-                // autoLoadFromStorage / autoSaveToStorage default to true
+                sessionManager = SettingsSessionManager(encryptedSessionSettings())
+                // Keep the session alive: GoTrue tokens are refreshed in the
+                // background whenever they near expiry.
+                alwaysAutoRefresh = true
             }
             install(Postgrest)
         }
@@ -57,9 +74,27 @@ class SupabaseRepository : Repository {
                 "Supabase is not configured — add SUPABASE_URL and SUPABASE_ANON_KEY to local.properties, then rebuild.",
             )
         }
+        // One-time cleanup: builds before 2026-12-28 stored the session in the
+        // DEFAULT (unencrypted) preferences file. Wipe it so no token lingers
+        // in plaintext on devices upgrading from those builds.
+        runCatching {
+            appContext
+                .getSharedPreferences("com.octobot.app_preferences", Context.MODE_PRIVATE)
+                .edit().clear().apply()
+        }
         auth.awaitInitialization()
         if (auth.currentSessionOrNull() != null) {
             runCatching { refresh() }
+                .onFailure { e ->
+                    if (e.isAuthError()) {
+                        // Session is no longer valid (deleted account, revoked).
+                        // Clear it quietly — the user lands on sign-in, not on an error.
+                        runCatching { auth.signOut() }
+                        _state.value = AppState(null, emptyList(), emptyList())
+                    } else {
+                        throw e // network problems surface through the ViewModel
+                    }
+                }
         }
     }
 
@@ -330,6 +365,52 @@ class SupabaseRepository : Repository {
         }
 
     // ---- helpers ----
+
+    /**
+     * OkHttp engine with timeouts sized for mobile networks, connection
+     * retries, and resilient DNS (system resolver with DoH fallback).
+     */
+    private fun createOkHttpEngine(): HttpClientEngine = OkHttp.create {
+        config {
+            connectTimeout(15, TimeUnit.SECONDS)
+            readTimeout(30, TimeUnit.SECONDS)
+            writeTimeout(30, TimeUnit.SECONDS)
+            callTimeout(60, TimeUnit.SECONDS)
+            retryOnConnectionFailure(true)
+            dns(ResilientDns())
+        }
+    }
+
+    /**
+     * Session storage: AES-encrypted at rest via the Android Keystore master
+     * key. Falls back to plain prefs if the Keystore is unavailable (rare
+     * devices/emulators) so the app keeps working.
+     */
+    private fun encryptedSessionSettings(): Settings =
+        try {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            val prefs = EncryptedSharedPreferences.create(
+                appContext,
+                "octobot_session",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+            SharedPreferencesSettings(prefs)
+        } catch (e: Exception) {
+            SharedPreferencesSettings(
+                appContext.getSharedPreferences("octobot_session", Context.MODE_PRIVATE),
+            )
+        }
+
+    /** Auth failures (invalid/expired session) vs transient network errors. */
+    private fun Throwable.isAuthError(): Boolean {
+        val m = message ?: return false
+        return listOf("invalid jwt", "jwt is expired", "session not found", "token is expired")
+            .any { m.contains(it, true) }
+    }
 
     /** Wraps a backend call, mapping known server errors to friendly messages. */
     private suspend fun repo(block: suspend () -> Unit): Result<Unit> =

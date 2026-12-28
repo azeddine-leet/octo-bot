@@ -50,5 +50,16 @@ interface Repository {
 
 /** Single place to pick the production backend. */
 object Repositories {
-    val default: Repository by lazy { SupabaseRepository() }
+    @Volatile
+    private var appContext: android.content.Context? = null
+
+    /** Must be called once at app start (MainActivity.onCreate) before the first ViewModel. */
+    fun init(context: android.content.Context) {
+        appContext = context.applicationContext
+    }
+
+    val default: Repository by lazy {
+        appContext?.let { SupabaseRepository(it) }
+            ?: throw IllegalStateException("Repositories.init(context) must be called at app start")
+    }
 }
