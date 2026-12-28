@@ -35,6 +35,17 @@ interface Repository {
 
     /** File a report on content. Stored insert-only; triaged with the service role. */
     suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit>
+
+    /** Finds (or creates) the 1:1 conversation with [peerId] and returns its id. */
+    suspend fun getOrCreateConversation(peerId: String): Result<String>
+
+    /** Keyset-paginated messages for a thread: newest [limit], older than [before]. */
+    suspend fun loadMessages(conversationId: String, before: Long? = null, limit: Int = 30): Result<List<Message>>
+
+    suspend fun sendMessage(conversationId: String, text: String): Result<Unit>
+
+    /** Moves my read cursor to now — clears the unread badge for this thread. */
+    suspend fun markConversationRead(conversationId: String): Result<Unit>
 }
 
 /** Single place to pick the production backend. */

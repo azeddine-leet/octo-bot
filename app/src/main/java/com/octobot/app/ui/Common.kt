@@ -113,10 +113,10 @@ fun QuestionCard(
     showAuthor: Boolean,
     snackbarHostState: SnackbarHostState? = null,
     scope: CoroutineScope? = null,
+    onOpenChat: ((conversationId: String, peerId: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
-    var messageTarget by remember { mutableStateOf<User?>(null) }
     var reportingStory by remember { mutableStateOf<com.octobot.app.data.Story?>(null) }
     var reportingQuestion by remember { mutableStateOf(false) }
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
@@ -188,7 +188,7 @@ fun QuestionCard(
         }
     }
 
-    // Story interactions from the feed: view + like, or message the author.
+    // Story interactions from the feed: view + like, or open a DM with the author.
     viewingStory?.let { story ->
         val owner = answerer ?: return@let
         StoryViewerDialog(
@@ -198,23 +198,12 @@ fun QuestionCard(
             onToggleLike = { vm.toggleStoryLike(story.id) },
             onMessage = {
                 viewingStoryId = null
-                messageTarget = owner
+                scope?.launch {
+                    vm.ensureConversation(owner.id)?.let { onOpenChat?.invoke(it, owner.id) }
+                }
             },
             onDelete = null,
             onReport = { reportingStory = story },
-        )
-    }
-    messageTarget?.let { target ->
-        AskQuestionDialog(
-            target = target,
-            onDismiss = { messageTarget = null },
-            onSend = { text ->
-                vm.ask(target.id, text)
-                scope?.launch {
-                    snackbarHostState?.showSnackbar("Question sent to @${target.username} — they'll never know it was you 🤫")
-                }
-                messageTarget = null
-            },
         )
     }
     reportingStory?.let { story ->

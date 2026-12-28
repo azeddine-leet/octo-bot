@@ -49,6 +49,7 @@ fun AskScreen(
     vm: MainViewModel,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
+    onOpenChat: (conversationId: String, peerId: String) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<User?>(null) }
@@ -143,15 +144,28 @@ fun AskScreen(
                         if (u.id != me?.id) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    if (blocked) "Blocked ✓" else "Block",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.clickable {
-                                        if (blocked) vm.setBlocked(u.id, false) else blockingUser = u
-                                    },
-                                )
+                                Spacer(Modifier.height(2.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "💬 Message",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.clickable {
+                                            scope.launch {
+                                                vm.ensureConversation(u.id)?.let { onOpenChat(it, u.id) }
+                                            }
+                                        },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (blocked) "Blocked ✓" else "Block",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.clickable {
+                                            if (blocked) vm.setBlocked(u.id, false) else blockingUser = u
+                                        },
+                                    )
+                                }
                             }
                         } else {
                             Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -176,8 +190,8 @@ fun AskScreen(
         )
     }
 
-    // Story viewer: like it, or send a message (an anonymous question — the
-    // app's messaging model: the receiver never learns who sent it).
+    // Story viewer: like it, or open a DM with the author (named channel —
+    // unlike the anonymous Ask flow).
     viewingStory?.let { story ->
         val owner = viewingStoryOwner ?: return@let
         StoryViewerDialog(
@@ -187,7 +201,9 @@ fun AskScreen(
             onToggleLike = { vm.toggleStoryLike(story.id) },
             onMessage = {
                 viewingStoryId = null
-                selected = owner
+                scope.launch {
+                    vm.ensureConversation(owner.id)?.let { onOpenChat(it, owner.id) }
+                }
             },
             onDelete = null,
             onReport = { reportingStory = story },

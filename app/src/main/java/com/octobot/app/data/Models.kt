@@ -38,6 +38,28 @@ data class Story(
     val likedByMe: Boolean,
 )
 
+/** One row in my Chats list: peer, last message, unread count. */
+data class Conversation(
+    val id: String,
+    val peerId: String,
+    val peerUsername: String,
+    val peerDisplayName: String,
+    val peerEmoji: String,
+    val peerColorHex: String,
+    val lastMessageText: String?,
+    val lastMessageAt: Long?,
+    val unread: Int,
+)
+
+/** A DM. Unlike questions, the sender identity IS visible to the recipient. */
+data class Message(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val text: String,
+    val sentAt: Long,
+)
+
 data class AppState(
     val myUser: User?,
     val users: List<User>,
@@ -45,6 +67,10 @@ data class AppState(
     val stories: List<Story> = emptyList(),
     /** Profile ids I have blocked (my own block list only). */
     val blockedIds: List<String> = emptyList(),
+    /** My DM conversations (peer + last message + unread). */
+    val conversations: List<Conversation> = emptyList(),
+    /** All DM messages across my conversations (offline demo backend only). */
+    val messages: List<Message> = emptyList(),
 )
 
 /** Everything needed to create a profile at sign-up. Email/password live only in Supabase Auth. */

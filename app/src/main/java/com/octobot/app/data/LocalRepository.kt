@@ -27,7 +27,7 @@ class LocalRepository(context: Context) : Repository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _state = MutableStateFlow(
-        (prefs.getString(KEY_DB, null)?.let(::fromJson)) ?: AppState(null, seedUsers(), seedQuestions(), seedStories()),
+        (prefs.getString(KEY_DB, null)?.let(::fromJson)) ?: AppState(null, seedUsers(), seedQuestions(), seedStories(), emptyList(), seedConversations()),
     )
     override val state: StateFlow<AppState> = _state
 
@@ -131,6 +131,70 @@ class LocalRepository(context: Context) : Repository {
     override suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit> =
         Result.success(Unit) // offline demo has no moderation backend
 
+    // ---- chat (DMs), offline demo ----
+
+    override suspend fun getOrCreateConversation(peerId: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            val me = _state.value.myUser
+            val peer = userById(peerId)
+            if (me == null || peer == null) {
+                return@withContext Result.failure(IllegalStateException("Sign in to send messages"))
+            }
+            if (peerId == me.id) {
+                return@withContext Result.failure(IllegalStateException("You can't message yourself"))
+            }
+            val existing = _state.value.conversations.firstOrNull { it.peerId == peerId }
+            if (existing != null) return@withContext Result.success(existing.id)
+            val cid = newId()
+            update {
+                it.copy(
+                    conversations = it.conversations + Conversation(
+                        id = cid,
+                        peerId = peer.id,
+                        peerUsername = peer.username,
+                        peerDisplayName = peer.displayName,
+                        peerEmoji = peer.emoji,
+                        peerColorHex = peer.colorHex,
+                        lastMessageText = null,
+                        lastMessageAt = null,
+                        unread = 0,
+                    ),
+                )
+            }
+            Result.success(cid)
+        }
+
+    override suspend fun loadMessages(conversationId: String, before: Long?, limit: Int): Result<List<Message>> =
+        withContext(Dispatchers.IO) {
+            Result.success(
+                _state.value.messages
+                    .filter { it.conversationId == conversationId && (before == null || it.sentAt < before) }
+                    .sortedByDescending { it.sentAt }
+                    .take(limit),
+            )
+        }
+
+    override suspend fun sendMessage(conversationId: String, text: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val me = _state.value.myUser ?: return@withContext Result.failure(IllegalStateException("Sign in to send messages"))
+            val msg = Message(newId(), conversationId, me.id, text, System.currentTimeMillis())
+            update {
+                it.copy(
+                    messages = it.messages + msg,
+                    conversations = it.conversations.map { c ->
+                        if (c.id == conversationId) c.copy(lastMessageText = text, lastMessageAt = msg.sentAt) else c
+                    },
+                )
+            }
+            Result.success(Unit)
+        }
+
+    override suspend fun markConversationRead(conversationId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            update { it.copy(conversations = it.conversations.map { c -> if (c.id == conversationId) c.copy(unread = 0) else c }) }
+            Result.success(Unit)
+        }
+
     // ---- mutators ----
 
     private fun createProfile(profile: NewProfile) {
@@ -181,11 +245,15 @@ class LocalRepository(context: Context) : Repository {
         val questions = JSONArray().apply { s.questions.forEach { put(questionToJson(it)) } }
         val stories = JSONArray().apply { s.stories.forEach { put(storyToJson(it)) } }
         val blocked = JSONArray().apply { s.blockedIds.forEach { put(it) } }
+        val conversations = JSONArray().apply { s.conversations.forEach { put(conversationToJson(it)) } }
+        val messages = JSONArray().apply { s.messages.forEach { put(messageToJson(it)) } }
         return JSONObject()
             .put("users", users)
             .put("questions", questions)
             .put("stories", stories)
             .put("blocked", blocked)
+            .put("conversations", conversations)
+            .put("messages", messages)
             .toString()
     }
 
@@ -218,14 +286,46 @@ class LocalRepository(context: Context) : Repository {
         .put("likes", s.likes)
         .put("liked", s.likedByMe)
 
+    private fun conversationToJson(c: Conversation) = JSONObject()
+        .put("id", c.id)
+        .put("peer", c.peerId)
+        .put("last", c.lastMessageText ?: "")
+        .put("lastAt", c.lastMessageAt ?: 0L)
+        .put("unread", c.unread)
+
+    private fun messageToJson(m: Message) = JSONObject()
+        .put("id", m.id)
+        .put("conv", m.conversationId)
+        .put("sender", m.senderId)
+        .put("text", m.text)
+        .put("sentAt", m.sentAt)
+
     private fun fromJson(raw: String): AppState {
         val j = JSONObject(raw)
         val users = j.getJSONArray("users").let { arr -> (0 until arr.length()).map { userFromJson(arr.getJSONObject(it)) } }
         val questions = j.getJSONArray("questions").let { arr -> (0 until arr.length()).map { questionFromJson(arr.getJSONObject(it)) } }
         val stories = j.optJSONArray("stories")?.let { arr -> (0 until arr.length()).map { storyFromJson(arr.getJSONObject(it)) } } ?: emptyList()
         val blockedIds = j.optJSONArray("blocked")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList()
+        val conversations = j.optJSONArray("conversations")?.let { arr ->
+            (0 until arr.length()).map {
+                val c = arr.getJSONObject(it)
+                val peer = users.firstOrNull { u -> u.id == c.optString("peer") }
+                Conversation(
+                    id = c.optString("id"),
+                    peerId = c.optString("peer"),
+                    peerUsername = peer?.username ?: "?",
+                    peerDisplayName = peer?.displayName ?: "Unknown",
+                    peerEmoji = peer?.emoji ?: "👤",
+                    peerColorHex = peer?.colorHex ?: "#6A4DF4",
+                    lastMessageText = c.optString("last").ifEmpty { null },
+                    lastMessageAt = c.optLong("lastAt").takeIf { it > 0 },
+                    unread = c.optInt("unread"),
+                )
+            }
+        } ?: emptyList()
+        val messages = j.optJSONArray("messages")?.let { arr -> (0 until arr.length()).map { messageFromJson(arr.getJSONObject(it)) } } ?: emptyList()
         val cutoff = System.currentTimeMillis() - STORY_TTL_MS
-        return AppState(users.firstOrNull { it.id == "u_me" }, users, questions, stories.filter { it.createdAt > cutoff }, blockedIds)
+        return AppState(users.firstOrNull { it.id == "u_me" }, users, questions, stories.filter { it.createdAt > cutoff }, blockedIds, conversations, messages)
     }
 
     private fun userFromJson(j: JSONObject) = User(
@@ -260,6 +360,14 @@ class LocalRepository(context: Context) : Repository {
         likedByMe = j.optBoolean("liked"),
     )
 
+    private fun messageFromJson(j: JSONObject) = Message(
+        id = j.optString("id"),
+        conversationId = j.optString("conv"),
+        senderId = j.optString("sender"),
+        text = j.optString("text"),
+        sentAt = j.optLong("sentAt"),
+    )
+
     // ---- seed demo data ----
 
     private fun seedUsers() = listOf(
@@ -288,6 +396,23 @@ class LocalRepository(context: Context) : Repository {
     private fun seedStories(): List<Story> = listOf(
         Story(newId(), "u_nova", "Baking cookies for the chaos gremlins 🍪", System.currentTimeMillis(), 3, false),
     )
+
+    private fun seedConversations(): List<Conversation> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            Conversation(
+                id = newId(),
+                peerId = "u_nova",
+                peerUsername = "nova",
+                peerDisplayName = "Nova Reyes",
+                peerEmoji = "🦊",
+                peerColorHex = "#E84C7B",
+                lastMessageText = "hey!! thanks for asking me stuff 🌪️",
+                lastMessageAt = now - 3_600_000,
+                unread = 1,
+            ),
+        )
+    }
 
     private companion object {
         const val PREFS_NAME = "octobot_db"

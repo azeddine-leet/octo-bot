@@ -8,6 +8,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -112,12 +113,16 @@ class SupabaseRepository : Repository {
             val blocksD = async {
                 runCatching { client.from("blocks").select().decodeList<BlockRow>() }.getOrDefault(emptyList())
             }
+            val conversationsD = async {
+                runCatching { client.from("my_conversations").select().decodeList<ConversationRow>() }.getOrDefault(emptyList())
+            }
             val profiles = profilesD.await()
             // My answered questions appear in both views; dedupe before merging.
             val questions = (feedD.await() + inboxD.await()).distinctBy { it.id }
             val stories = storiesD.await()
             val likes = storyLikesD.await()
             val blocks = blocksD.await()
+            val conversations = conversationsD.await()
             val cutoff = System.currentTimeMillis() - STORY_TTL_MS
             _state.value = AppState(
                 myUser = profiles.firstOrNull { it.id == uid }?.toModel(),
@@ -128,6 +133,7 @@ class SupabaseRepository : Repository {
                     .map { it.toModel(likes.count { l -> l.storyId == it.id }, likes.any { l -> l.storyId == it.id && l.userId == uid }) }
                     .sortedByDescending { it.createdAt },
                 blockedIds = blocks.filter { it.blockerId == uid }.map { it.blockedId },
+                conversations = conversations.map { it.toModel() },
             )
         }
     }
@@ -218,6 +224,71 @@ class SupabaseRepository : Repository {
                     reason = reason,
                 ),
             )
+        }
+
+    // ---- chat (DMs) ----
+
+    override suspend fun getOrCreateConversation(peerId: String): Result<String> =
+        try {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to send messages")
+            if (peerId == uid) throw IllegalStateException("You can't message yourself")
+            // Canonical pair: user_a < user_b (uuid string sort == numeric order).
+            val (a, b) = if (uid < peerId) uid to peerId else peerId to uid
+            val existing = client.from("conversations").select {
+                filter {
+                    eq("user_a", a)
+                    eq("user_b", b)
+                }
+            }.decodeList<ConversationRow>().firstOrNull()
+            if (existing != null) {
+                Result.success(existing.conversationId)
+            } else {
+                // Insert may race with the other side; the unique pair constraint
+                // makes the loser's insert fail, then the re-select finds the row.
+                runCatching {
+                    client.from("conversations").insert(NewConversationRow(userA = a, userB = b))
+                }
+                val created = client.from("conversations").select {
+                    filter {
+                        eq("user_a", a)
+                        eq("user_b", b)
+                    }
+                }.decodeList<ConversationRow>().firstOrNull()
+                Result.success(created?.conversationId ?: throw IllegalStateException("Couldn't start a conversation — try again"))
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun loadMessages(conversationId: String, before: Long?, limit: Int): Result<List<Message>> =
+        runCatching {
+            client.from("conversation_messages").select {
+                filter {
+                    eq("conversation_id", conversationId)
+                    if (before != null) lt("sent_at", Instant.ofEpochMilli(before).toString())
+                }
+                order("sent_at", Order.DESCENDING)
+                limit(limit.toLong())
+            }.decodeList<MessageRow>().map { it.toModel() }
+        }.mapCatching { it }
+
+    override suspend fun sendMessage(conversationId: String, text: String): Result<Unit> =
+        repo {
+            client.from("messages").insert(NewMessageRow(conversationId = conversationId, text = text))
+        }
+
+    override suspend fun markConversationRead(conversationId: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id ?: return@repo
+            client.from("conversation_members").update({
+                set("last_read_at", Instant.now().toString())
+            }) {
+                filter {
+                    eq("conversation_id", conversationId)
+                    eq("user_id", uid)
+                }
+            }
         }
 
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
@@ -355,6 +426,40 @@ class SupabaseRepository : Repository {
     )
 
     @Serializable
+    private data class ConversationRow(
+        @SerialName("conversation_id") val conversationId: String,
+        @SerialName("peer_id") val peerId: String,
+        @SerialName("peer_username") val peerUsername: String,
+        @SerialName("peer_display_name") val peerDisplayName: String,
+        @SerialName("peer_emoji") val peerEmoji: String,
+        @SerialName("peer_color_hex") val peerColorHex: String,
+        @SerialName("last_message_text") val lastMessageText: String? = null,
+        @SerialName("last_message_at") val lastMessageAt: String? = null,
+        val unread: Int = 0,
+    )
+
+    @Serializable
+    private data class NewConversationRow(
+        @SerialName("user_a") val userA: String,
+        @SerialName("user_b") val userB: String,
+    )
+
+    @Serializable
+    private data class MessageRow(
+        val id: String,
+        @SerialName("conversation_id") val conversationId: String,
+        @SerialName("sender_id") val senderId: String,
+        val text: String,
+        @SerialName("sent_at") val sentAt: String,
+    )
+
+    @Serializable
+    private data class NewMessageRow(
+        @SerialName("conversation_id") val conversationId: String,
+        val text: String,
+    )
+
+    @Serializable
     private data class NewQuestionRow(
         @SerialName("to_user_id") val toUserId: String,
         val text: String,
@@ -384,6 +489,26 @@ class SupabaseRepository : Repository {
         createdAt = Instant.parse(createdAt).toEpochMilli(),
         likes = likes,
         likedByMe = likedByMe,
+    )
+
+    private fun ConversationRow.toModel() = Conversation(
+        id = conversationId,
+        peerId = peerId,
+        peerUsername = peerUsername,
+        peerDisplayName = peerDisplayName,
+        peerEmoji = peerEmoji,
+        peerColorHex = peerColorHex,
+        lastMessageText = lastMessageText,
+        lastMessageAt = lastMessageAt?.let { Instant.parse(it).toEpochMilli() },
+        unread = unread,
+    )
+
+    private fun MessageRow.toModel() = Message(
+        id = id,
+        conversationId = conversationId,
+        senderId = senderId,
+        text = text,
+        sentAt = Instant.parse(sentAt).toEpochMilli(),
     )
 
     private fun QuestionRow.toModel() = Question(

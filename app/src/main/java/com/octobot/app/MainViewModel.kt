@@ -3,6 +3,7 @@ package com.octobot.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.octobot.app.data.NewProfile
+import com.octobot.app.data.Message
 import com.octobot.app.data.Repositories
 import com.octobot.app.data.Repository
 import com.octobot.app.data.User
@@ -93,6 +94,79 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         viewModelScope.launch {
             repo.report(contentType, contentId, contentText, reason).onFailure { error.value = it.message }
         }
+
+    // ---- chat (DM) state: one open thread at a time ----
+
+    /** Id of the conversation currently open in ChatScreen, if any. */
+    val chatConversationId = MutableStateFlow<String?>(null)
+
+    /** Peer profile of the open thread (for the top bar). */
+    val chatPeer = MutableStateFlow<User?>(null)
+
+    /** Loaded messages of the open thread, oldest-first. */
+    val chatMessages = MutableStateFlow<List<Message>>(emptyList())
+
+    /** True while older pages are being fetched. */
+    val chatLoadingOlder = MutableStateFlow(false)
+
+    /** True once the oldest page has been reached (no more older messages). */
+    val chatReachedTop = MutableStateFlow(false)
+
+    /** Opens a thread: loads the latest page and clears unread. */
+    fun openChat(conversationId: String, peerId: String) = viewModelScope.launch {
+        chatConversationId.value = conversationId
+        chatPeer.value = repo.state.value.users.firstOrNull { it.id == peerId }
+        chatMessages.value = emptyList()
+        chatReachedTop.value = false
+        repo.loadMessages(conversationId)
+            .onSuccess { chatMessages.value = it.reversed() }
+            .onFailure { error.value = it.message }
+        runCatching { repo.markConversationRead(conversationId) }
+    }
+
+    /** Polls the open thread for new messages and keeps unread cleared. */
+    fun pollChat() = viewModelScope.launch {
+        val cid = chatConversationId.value ?: return@launch
+        repo.loadMessages(cid).onSuccess { page ->
+            chatMessages.value = (page + chatMessages.value).distinctBy { it.id }.sortedBy { it.sentAt }
+        }
+        runCatching { repo.markConversationRead(cid) }
+    }
+
+    /** Loads the next older page when the user scrolls to the top. */
+    fun loadOlderMessages() = viewModelScope.launch {
+        val cid = chatConversationId.value ?: return@launch
+        if (chatLoadingOlder.value || chatReachedTop.value) return@launch
+        chatLoadingOlder.value = true
+        val oldest = chatMessages.value.minOfOrNull { it.sentAt }
+        repo.loadMessages(cid, before = oldest)
+            .onSuccess { page ->
+                if (page.isEmpty()) chatReachedTop.value = true
+                else chatMessages.value = (page + chatMessages.value).distinctBy { it.id }.sortedBy { it.sentAt }
+            }
+            .onFailure { error.value = it.message }
+        chatLoadingOlder.value = false
+    }
+
+    fun sendChat(text: String) = viewModelScope.launch {
+        val cid = chatConversationId.value ?: return@launch
+        repo.sendMessage(cid, text).onFailure { error.value = it.message }
+        pollChat()
+    }
+
+    /** Clears the open thread when leaving ChatScreen. */
+    fun closeChat() {
+        chatConversationId.value = null
+        chatPeer.value = null
+        chatMessages.value = emptyList()
+    }
+
+    /** Starts (or finds) a conversation with [peerId]; returns its id, or null on failure. */
+    suspend fun ensureConversation(peerId: String): String? {
+        val res = repo.getOrCreateConversation(peerId)
+        res.onFailure { error.value = it.message }
+        return res.getOrNull()
+    }
 
     private fun runAuth(block: suspend () -> Result<Unit>) = viewModelScope.launch {
         busy.value = true

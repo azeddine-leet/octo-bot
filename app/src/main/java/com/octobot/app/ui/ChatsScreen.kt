@@ -1,0 +1,88 @@
+package com.octobot.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.octobot.app.MainViewModel
+import com.octobot.app.data.AppState
+import com.octobot.app.data.User
+
+/** My DM conversations: peer, last message, unread badge. */
+@Composable
+fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: String) -> Unit) {
+    val conversations = state.conversations.sortedByDescending { it.lastMessageAt ?: 0L }
+    if (conversations.isEmpty()) {
+        EmptyState("No conversations yet — find someone and say hi 💬", "💬")
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { Text("Messages", style = MaterialTheme.typography.titleMedium) }
+        items(conversations, key = { it.id }) { c ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenChat(c.id, c.peerId) },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        UserAvatar(
+                            user = User(c.peerId, c.peerUsername, c.peerDisplayName, c.peerEmoji, c.peerColorHex, ""),
+                            size = 44.dp,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.peerDisplayName, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            c.lastMessageText ?: "Say hi 👋",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        c.lastMessageAt?.let { at ->
+                            Text(
+                                timeAgo(at),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (c.unread > 0) {
+                            Spacer(Modifier.size(4.dp))
+                            Badge { Text("${c.unread}") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
