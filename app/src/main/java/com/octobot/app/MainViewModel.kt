@@ -103,7 +103,7 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** Peer profile of the open thread (for the top bar). */
     val chatPeer = MutableStateFlow<User?>(null)
 
-    /** Loaded messages of the open thread, oldest-first. */
+    /** Loaded messages of the open thread, NEWEST-first (chat list is reverse-layout). */
     val chatMessages = MutableStateFlow<List<Message>>(emptyList())
 
     /** True while older pages are being fetched. */
@@ -119,7 +119,7 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         chatMessages.value = emptyList()
         chatReachedTop.value = false
         repo.loadMessages(conversationId)
-            .onSuccess { chatMessages.value = it.reversed() }
+            .onSuccess { chatMessages.value = it } // already newest-first
             .onFailure { error.value = it.message }
         runCatching { repo.markConversationRead(conversationId) }
     }
@@ -128,7 +128,9 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     fun pollChat() = viewModelScope.launch {
         val cid = chatConversationId.value ?: return@launch
         repo.loadMessages(cid).onSuccess { page ->
-            chatMessages.value = (page + chatMessages.value).distinctBy { it.id }.sortedBy { it.sentAt }
+            chatMessages.value = (chatMessages.value + page)
+                .distinctBy { it.id }
+                .sortedByDescending { it.sentAt }
         }
         runCatching { repo.markConversationRead(cid) }
     }
@@ -142,7 +144,9 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         repo.loadMessages(cid, before = oldest)
             .onSuccess { page ->
                 if (page.isEmpty()) chatReachedTop.value = true
-                else chatMessages.value = (page + chatMessages.value).distinctBy { it.id }.sortedBy { it.sentAt }
+                else chatMessages.value = (chatMessages.value + page)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.sentAt }
             }
             .onFailure { error.value = it.message }
         chatLoadingOlder.value = false
