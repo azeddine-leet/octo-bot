@@ -58,7 +58,22 @@ data class Message(
     val senderId: String,
     val text: String,
     val sentAt: Long,
+    /** Tombstone: sender deleted it for everyone (renders as "Message deleted"). */
+    val deletedForEveryone: Boolean = false,
+    /** "text" | "image" (incl. GIF) | "video" | "audio". */
+    val mediaKind: String = "text",
+    /** Storage path under the chat-media bucket; null for text messages. */
+    val mediaPath: String? = null,
+    /** Reply context, resolved server-side (null when deleted for everyone). */
+    val replyToId: String? = null,
+    val replyText: String? = null,
+    val replyDeleted: Boolean = false,
+    val replySenderId: String? = null,
 )
+
+/** Public URL for chat media stored in the chat-media bucket. */
+fun mediaPublicUrl(path: String): String =
+    "${com.octobot.app.BuildConfig.SUPABASE_URL}/storage/v1/object/public/chat-media/$path"
 
 data class AppState(
     val myUser: User?,

@@ -42,7 +42,26 @@ interface Repository {
     /** Keyset-paginated messages for a thread: newest [limit], older than [before]. */
     suspend fun loadMessages(conversationId: String, before: Long? = null, limit: Int = 30): Result<List<Message>>
 
-    suspend fun sendMessage(conversationId: String, text: String): Result<Unit>
+    suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        replyToId: String? = null,
+        mediaKind: String = "text",
+        mediaPath: String? = null,
+    ): Result<Unit>
+
+    /**
+     * Sender-only, and only while the recipient hasn't read the message yet;
+     * afterwards it fails with "Already seen" and the caller should offer
+     * [deleteMessageForMe] instead.
+     */
+    suspend fun deleteMessageForEveryone(messageId: String): Result<Unit>
+
+    /** Hides the message from my own view only (any participant, any time). */
+    suspend fun deleteMessageForMe(messageId: String): Result<Unit>
+
+    /** Uploads chat media bytes; returns the storage path (not the URL). */
+    suspend fun uploadMedia(conversationId: String, bytes: ByteArray, extension: String): Result<String>
 
     /** Moves my read cursor to now — clears the unread badge for this thread. */
     suspend fun markConversationRead(conversationId: String): Result<Unit>

@@ -1,0 +1,253 @@
+package com.octobot.app.ui
+
+import android.media.MediaPlayer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.octobot.app.data.Message
+import com.octobot.app.data.mediaPublicUrl
+import kotlinx.coroutines.delay
+
+const val MAX_VIDEO_SECONDS = 30 // "short videos" — recommended cap
+
+// Pause icon (not in the core icon set — embedded directly).
+private val PauseIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Pause",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = addPathNodes("M6 19h4V5H6v14zm8-14v14h4V5h-4z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
+/** One chat message: reply quote, tombstone, or media (image/GIF/video/audio). */
+@Composable
+fun ChatMessageContent(
+    message: Message,
+    mine: Boolean,
+    myId: String?,
+    peerName: String?,
+    onLongPress: () -> Unit,
+) {
+    val bubbleColor =
+        if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val contentColor =
+        if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomEnd = if (mine) 5.dp else 18.dp,
+        bottomStart = if (mine) 18.dp else 5.dp,
+    )
+
+    Column(
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        modifier = Modifier
+            .widthIn(max = 280.dp)
+            .clip(shape)
+            .background(bubbleColor)
+            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .padding(6.dp),
+    ) {
+        if (message.replyToId != null && !message.deletedForEveryone) {
+            Surface(
+                color = bubbleColor.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text(
+                        if (message.replySenderId == myId) "You" else (peerName ?: "Reply"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        when {
+                            message.replyDeleted -> "🚫 Message deleted"
+                            message.mediaKind == "image" -> "📷 Photo"
+                            message.mediaKind == "video" -> "🎬 Video"
+                            message.mediaKind == "audio" -> "🎤 Voice message"
+                            else -> message.replyText.orEmpty()
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.8f),
+                        maxLines = 2,
+                    )
+                }
+            }
+            Spacer(Modifier.size(4.dp))
+        }
+
+        when {
+            message.deletedForEveryone -> Text(
+                "🚫 Message deleted",
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor.copy(alpha = 0.7f),
+            )
+
+            message.mediaKind == "image" && message.mediaPath != null ->
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(mediaPublicUrl(message.mediaPath!!))
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "Photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(230.dp)
+                        .height(190.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+
+            message.mediaKind == "video" && message.mediaPath != null ->
+                VideoBubble(url = mediaPublicUrl(message.mediaPath!!))
+
+            message.mediaKind == "audio" && message.mediaPath != null ->
+                AudioBubble(url = mediaPublicUrl(message.mediaPath!!), accent = contentColor)
+
+            else -> Text(
+                message.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+/** Small inline video player (repeat, muted controls). */
+@Composable
+private fun VideoBubble(url: String) {
+    val context = LocalContext.current
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(url))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
+            prepare()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                this.player = player
+                useController = true
+                setShowNextButton(false)
+                setShowPreviousButton(false)
+            }
+        },
+        modifier = Modifier
+            .width(230.dp)
+            .height(200.dp)
+            .clip(RoundedCornerShape(12.dp)),
+    )
+}
+
+/** Voice message bubble: play/pause + progress + duration. */
+@Composable
+private fun AudioBubble(url: String, accent: androidx.compose.ui.graphics.Color) {
+    val context = LocalContext.current
+    var playing by remember { mutableStateOf(false) }
+    var progressMs by remember { mutableIntStateOf(0) }
+    var durationMs by remember { mutableIntStateOf(0) }
+
+    val player = remember { MediaPlayer() }
+    DisposableEffect(Unit) {
+        try {
+            player.setDataSource(url)
+            player.prepare()
+            durationMs = player.duration
+        } catch (e: Exception) {
+            // offline / unplayable — leave the button inert
+        }
+        onDispose {
+            runCatching { player.release() }
+        }
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            progressMs = runCatching { player.currentPosition }.getOrDefault(0)
+            if (player.isPlaying) delay(200) else break
+        }
+    }
+
+    fun toggle() {
+        runCatching {
+            if (playing) player.pause() else player.start()
+            playing = !playing
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(210.dp)) {
+        IconButton(onClick = { toggle() }, modifier = Modifier.size(36.dp)) {
+            Icon(
+                if (playing) PauseIcon else Icons.Filled.PlayArrow,
+                contentDescription = if (playing) "Pause" else "Play",
+                tint = accent,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { if (durationMs > 0) progressMs.toFloat() / durationMs else 0f },
+            modifier = Modifier
+                .weight(1f)
+                .clip(CircleShape),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (durationMs > 0) "${(durationMs / 1000)}s" else "…",
+            style = MaterialTheme.typography.labelSmall,
+            color = accent.copy(alpha = 0.8f),
+        )
+    }
+}

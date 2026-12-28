@@ -174,20 +174,64 @@ class LocalRepository(context: Context) : Repository {
             )
         }
 
-    override suspend fun sendMessage(conversationId: String, text: String): Result<Unit> =
+    override suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        replyToId: String?,
+        mediaKind: String,
+        mediaPath: String?,
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             val me = _state.value.myUser ?: return@withContext Result.failure(IllegalStateException("Sign in to send messages"))
-            val msg = Message(newId(), conversationId, me.id, text, System.currentTimeMillis())
+            val msg = Message(
+                id = newId(),
+                conversationId = conversationId,
+                senderId = me.id,
+                text = text,
+                sentAt = System.currentTimeMillis(),
+                mediaKind = mediaKind,
+                mediaPath = mediaPath,
+                replyToId = replyToId,
+                replyText = replyToId?.let { rid -> _state.value.messages.firstOrNull { it.id == rid }?.text },
+                replySenderId = replyToId?.let { rid -> _state.value.messages.firstOrNull { it.id == rid }?.senderId },
+            )
             update {
                 it.copy(
                     messages = it.messages + msg,
                     conversations = it.conversations.map { c ->
-                        if (c.id == conversationId) c.copy(lastMessageText = text, lastMessageAt = msg.sentAt) else c
+                        if (c.id == conversationId) c.copy(lastMessageText = previewOf(msg), lastMessageAt = msg.sentAt) else c
                     },
                 )
             }
             Result.success(Unit)
         }
+
+    private fun previewOf(m: Message): String = when (m.mediaKind) {
+        "image" -> "📷 Photo"
+        "video" -> "🎬 Video"
+        "audio" -> "🎤 Voice message"
+        else -> m.text
+    }
+
+    override suspend fun deleteMessageForEveryone(messageId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val me = _state.value.myUser ?: return@withContext Result.success(Unit)
+            update {
+                it.copy(messages = it.messages.map { m ->
+                    if (m.id == messageId && m.senderId == me.id) m.copy(deletedForEveryone = true, text = "", mediaPath = null) else m
+                })
+            }
+            Result.success(Unit)
+        }
+
+    override suspend fun deleteMessageForMe(messageId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            update { it.copy(messages = it.messages.filterNot { m -> m.id == messageId }) }
+            Result.success(Unit)
+        }
+
+    override suspend fun uploadMedia(conversationId: String, bytes: ByteArray, extension: String): Result<String> =
+        Result.failure(IllegalStateException("Media isn't available in offline demo mode"))
 
     override suspend fun markConversationRead(conversationId: String): Result<Unit> =
         withContext(Dispatchers.IO) {

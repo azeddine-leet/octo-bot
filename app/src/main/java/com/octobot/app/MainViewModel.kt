@@ -154,8 +154,50 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
 
     fun sendChat(text: String) = viewModelScope.launch {
         val cid = chatConversationId.value ?: return@launch
-        repo.sendMessage(cid, text).onFailure { error.value = it.message }
+        repo.sendMessage(cid, text, replyToId = chatReplyTo.value?.id).onFailure { error.value = it.message }
+        chatReplyTo.value = null
         pollChat()
+    }
+
+    /** Id of the message being replied to, shown in the reply bar. */
+    val chatReplyTo = MutableStateFlow<Message?>(null)
+
+    fun sendChatMedia(kind: String, path: String) = viewModelScope.launch {
+        val cid = chatConversationId.value ?: return@launch
+        repo.sendMessage(cid, "", replyToId = chatReplyTo.value?.id, mediaKind = kind, mediaPath = path)
+            .onFailure { error.value = it.message }
+        chatReplyTo.value = null
+        pollChat()
+    }
+
+    /**
+     * Delete semantics: try "for everyone" first — the server allows it only
+     * while the peer hasn't read the message. Once seen, fall back to
+     * "delete for me" (the product rule).
+     */
+    fun deleteChatMessage(message: Message) = viewModelScope.launch {
+        repo.deleteMessageForEveryone(message.id)
+            .onSuccess { /* tombstone for both sides */ }
+            .onFailure { e ->
+                if (e.message?.contains("Already seen", true) == true) {
+                    repo.deleteMessageForMe(message.id).onFailure { error.value = it.message }
+                    error.value = "Already seen — removed it for you only"
+                } else {
+                    error.value = e.message
+                }
+            }
+        pollChat()
+    }
+
+    fun deleteChatMessageForMe(message: Message) = viewModelScope.launch {
+        repo.deleteMessageForMe(message.id).onFailure { error.value = it.message }
+        pollChat()
+    }
+
+    /** Uploads media bytes; returns the storage path, or null on failure. */
+    suspend fun uploadChatMedia(bytes: ByteArray, extension: String): String? {
+        val cid = chatConversationId.value ?: return null
+        return repo.uploadMedia(cid, bytes, extension).onFailure { error.value = it.message }.getOrNull()
     }
 
     /** Clears the open thread when leaving ChatScreen. */

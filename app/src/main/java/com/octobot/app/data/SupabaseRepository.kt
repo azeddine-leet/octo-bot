@@ -15,6 +15,8 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.serializer.KotlinXSerializer
+import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.storage
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.async
@@ -60,6 +62,7 @@ class SupabaseRepository(context: Context) : Repository {
                 alwaysAutoRefresh = true
             }
             install(Postgrest)
+            install(Storage)
         }
     }
 
@@ -308,10 +311,50 @@ class SupabaseRepository(context: Context) : Repository {
             }.decodeList<MessageRow>().map { it.toModel() }
         }.mapCatching { it }
 
-    override suspend fun sendMessage(conversationId: String, text: String): Result<Unit> =
+    override suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        replyToId: String?,
+        mediaKind: String,
+        mediaPath: String?,
+    ): Result<Unit> =
         repo {
-            client.from("messages").insert(NewMessageRow(conversationId = conversationId, text = text))
+            client.from("messages").insert(
+                NewMessageRow(
+                    conversationId = conversationId,
+                    text = text,
+                    replyToId = replyToId,
+                    mediaKind = mediaKind,
+                    mediaPath = mediaPath,
+                ),
+            )
         }
+
+    override suspend fun deleteMessageForEveryone(messageId: String): Result<Unit> =
+        repo {
+            client.from("messages").update({
+                set("deleted_at", Instant.now().toString())
+            }) {
+                filter { eq("id", messageId) }
+            }
+            refresh()
+        }
+
+    override suspend fun deleteMessageForMe(messageId: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id ?: return@repo
+            runCatching {
+                client.from("message_deletions").insert(MessageDeletionRow(messageId = messageId, userId = uid))
+            }
+            refresh()
+        }
+
+    override suspend fun uploadMedia(conversationId: String, bytes: ByteArray, extension: String): Result<String> =
+        runCatching {
+            val path = "$conversationId/${java.util.UUID.randomUUID()}.$extension"
+            client.storage.from(MEDIA_BUCKET).upload(path, bytes)
+            path
+        }.mapCatching { it }
 
     override suspend fun markConversationRead(conversationId: String): Result<Unit> =
         repo {
@@ -532,12 +575,28 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("sender_id") val senderId: String,
         val text: String,
         @SerialName("sent_at") val sentAt: String,
+        @SerialName("deleted_for_everyone") val deletedForEveryone: Boolean = false,
+        @SerialName("media_kind") val mediaKind: String = "text",
+        @SerialName("media_path") val mediaPath: String? = null,
+        @SerialName("reply_to_id") val replyToId: String? = null,
+        @SerialName("reply_text") val replyText: String? = null,
+        @SerialName("reply_deleted") val replyDeleted: Boolean = false,
+        @SerialName("reply_sender_id") val replySenderId: String? = null,
     )
 
     @Serializable
     private data class NewMessageRow(
         @SerialName("conversation_id") val conversationId: String,
         val text: String,
+        @SerialName("reply_to_id") val replyToId: String? = null,
+        @SerialName("media_kind") val mediaKind: String = "text",
+        @SerialName("media_path") val mediaPath: String? = null,
+    )
+
+    @Serializable
+    private data class MessageDeletionRow(
+        @SerialName("message_id") val messageId: String,
+        @SerialName("user_id") val userId: String,
     )
 
     @Serializable
@@ -590,6 +649,13 @@ class SupabaseRepository(context: Context) : Repository {
         senderId = senderId,
         text = text,
         sentAt = Instant.parse(sentAt).toEpochMilli(),
+        deletedForEveryone = deletedForEveryone,
+        mediaKind = mediaKind,
+        mediaPath = mediaPath,
+        replyToId = replyToId,
+        replyText = replyText,
+        replyDeleted = replyDeleted,
+        replySenderId = replySenderId,
     )
 
     private fun QuestionRow.toModel() = Question(
@@ -606,5 +672,6 @@ class SupabaseRepository(context: Context) : Repository {
 
     private companion object {
         const val STORY_TTL_MS = 24 * 60 * 60 * 1000L
+        const val MEDIA_BUCKET = "chat-media"
     }
 }
