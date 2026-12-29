@@ -95,7 +95,7 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
     var draft by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    var menuMessage by remember { mutableStateOf<Message?>(null) }
+    var selectedMessage by remember { mutableStateOf<Message?>(null) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
 
@@ -253,31 +253,73 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (peer != null) {
-                            UserAvatar(peer!!, 32.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "@${peer!!.username}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+            val sel = selectedMessage
+            if (sel == null) {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (peer != null) {
+                                UserAvatar(peer!!, 32.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "@${peer!!.username}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                Text("Chat", style = MaterialTheme.typography.titleMedium)
                             }
-                        } else {
-                            Text("Chat", style = MaterialTheme.typography.titleMedium)
                         }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                )
+            } else {
+                // Selected-message action bar (replaces the top bar).
+                val mine = sel.senderId == me?.id
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 2.dp) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { selectedMessage = null }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
+                        }
+                        Text("1 selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                vm.chatReplyTo.value = sel
+                                selectedMessage = null
+                            },
+                            enabled = !sel.deletedForEveryone,
+                        ) { Text("Reply") }
+                        if (sel.mediaKind == "text" && !sel.deletedForEveryone) {
+                            TextButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(sel.text))
+                                    scope.launch { snackbarHostState.showSnackbar("Copied 📋") }
+                                    selectedMessage = null
+                                },
+                            ) { Text("Copy") }
+                        }
+                        TextButton(
+                            onClick = {
+                                if (mine) vm.deleteChatMessage(sel) else vm.deleteChatMessageForMe(sel)
+                                selectedMessage = null
+                            },
+                            enabled = !sel.deletedForEveryone,
+                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -327,7 +369,8 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                                     mine = m.senderId == me?.id,
                                     myId = me?.id,
                                     peerName = peer?.displayName,
-                                    onLongPress = { menuMessage = m },
+                                    onLongPress = { selectedMessage = m },
+                                    selected = selectedMessage?.id == m.id,
                                 )
                                 if (!grouped) {
                                     Text(
@@ -476,56 +519,6 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                 }
             }
         }
-    }
-
-    // Message long-press menu: Reply / Copy / Delete.
-    menuMessage?.let { m ->
-        val mine = m.senderId == me?.id
-        AlertDialog(
-            onDismissRequest = { menuMessage = null },
-            title = { Text(if (m.deletedForEveryone) "Message deleted" else if (m.mediaKind != "text") mediaLabel(m.mediaKind) else m.text.take(40)) },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            vm.chatReplyTo.value = m.takeIf { !it.deletedForEveryone }
-                            menuMessage = null
-                        },
-                        enabled = !m.deletedForEveryone,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("↩️ Reply") }
-                    if (m.mediaKind == "text" && !m.deletedForEveryone) {
-                        TextButton(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(m.text))
-                                scope.launch { snackbarHostState.showSnackbar("Copied 📋") }
-                                menuMessage = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("📋 Copy") }
-                    }
-                    if (mine && !m.deletedForEveryone) {
-                        TextButton(
-                            onClick = {
-                                vm.deleteChatMessage(m)
-                                menuMessage = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("🗑️ Delete", color = MaterialTheme.colorScheme.error) }
-                    } else if (!m.deletedForEveryone) {
-                        TextButton(
-                            onClick = {
-                                vm.deleteChatMessageForMe(m)
-                                menuMessage = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("🗑️ Delete for me") }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { menuMessage = null }) { Text("Cancel") } },
-        )
     }
 
     // Attachment sheet.

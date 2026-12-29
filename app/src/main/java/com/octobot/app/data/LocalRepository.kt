@@ -164,11 +164,20 @@ class LocalRepository(context: Context) : Repository {
             Result.success(cid)
         }
 
-    override suspend fun loadMessages(conversationId: String, before: Long?, limit: Int): Result<List<Message>> =
+    override suspend fun loadMessages(
+        conversationId: String,
+        before: Long?,
+        after: Long?,
+        limit: Int,
+    ): Result<List<Message>> =
         withContext(Dispatchers.IO) {
             Result.success(
                 _state.value.messages
-                    .filter { it.conversationId == conversationId && (before == null || it.sentAt < before) }
+                    .filter {
+                        it.conversationId == conversationId &&
+                            (before == null || it.sentAt < before) &&
+                            (after == null || it.sentAt > after)
+                    }
                     .sortedByDescending { it.sentAt }
                     .take(limit),
             )

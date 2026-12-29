@@ -39,8 +39,17 @@ interface Repository {
     /** Finds (or creates) the 1:1 conversation with [peerId] and returns its id. */
     suspend fun getOrCreateConversation(peerId: String): Result<String>
 
-    /** Keyset-paginated messages for a thread: newest [limit], older than [before]. */
-    suspend fun loadMessages(conversationId: String, before: Long? = null, limit: Int = 30): Result<List<Message>>
+    /**
+     * Keyset-paginated messages for a thread: newest [limit], older than
+     * [before], and/or newer than [after] (delta polling). One of the two
+     * cursors is used at a time.
+     */
+    suspend fun loadMessages(
+        conversationId: String,
+        before: Long? = null,
+        after: Long? = null,
+        limit: Int = 30,
+    ): Result<List<Message>>
 
     suspend fun sendMessage(
         conversationId: String,

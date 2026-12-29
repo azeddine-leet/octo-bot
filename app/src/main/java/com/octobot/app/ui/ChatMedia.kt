@@ -2,6 +2,7 @@ package com.octobot.app.ui
 
 import android.media.MediaPlayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +82,7 @@ fun ChatMessageContent(
     myId: String?,
     peerName: String?,
     onLongPress: () -> Unit,
+    selected: Boolean = false,
 ) {
     val bubbleColor =
         if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -99,6 +101,10 @@ fun ChatMessageContent(
             .widthIn(max = 280.dp)
             .clip(shape)
             .background(bubbleColor)
+            .then(
+                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                else Modifier,
+            )
             .combinedClickable(onClick = {}, onLongClick = onLongPress)
             .padding(6.dp),
     ) {

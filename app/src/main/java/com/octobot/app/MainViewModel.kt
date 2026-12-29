@@ -124,13 +124,16 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         runCatching { repo.markConversationRead(conversationId) }
     }
 
-    /** Polls the open thread for new messages and keeps unread cleared. */
+    /** Delta-poll: only messages newer than the newest loaded — no full-page refetch. */
     fun pollChat() = viewModelScope.launch {
         val cid = chatConversationId.value ?: return@launch
-        repo.loadMessages(cid).onSuccess { page ->
-            chatMessages.value = (chatMessages.value + page)
-                .distinctBy { it.id }
-                .sortedByDescending { it.sentAt }
+        val newest = chatMessages.value.firstOrNull()?.sentAt
+        repo.loadMessages(cid, after = newest).onSuccess { page ->
+            if (page.isNotEmpty()) {
+                // Page is newest-first and every item is newer than the current
+                // head — prepend without a full re-sort.
+                chatMessages.value = (page + chatMessages.value).distinctBy { it.id }
+            }
         }
         runCatching { repo.markConversationRead(cid) }
     }
@@ -140,13 +143,15 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         val cid = chatConversationId.value ?: return@launch
         if (chatLoadingOlder.value || chatReachedTop.value) return@launch
         chatLoadingOlder.value = true
-        val oldest = chatMessages.value.minOfOrNull { it.sentAt }
+        val oldest = chatMessages.value.lastOrNull()?.sentAt
         repo.loadMessages(cid, before = oldest)
             .onSuccess { page ->
                 if (page.isEmpty()) chatReachedTop.value = true
-                else chatMessages.value = (chatMessages.value + page)
-                    .distinctBy { it.id }
-                    .sortedByDescending { it.sentAt }
+                else {
+                    // Page is newest-first and every item is older than the
+                    // current tail — append without a full re-sort.
+                    chatMessages.value = (chatMessages.value + page).distinctBy { it.id }
+                }
             }
             .onFailure { error.value = it.message }
         chatLoadingOlder.value = false

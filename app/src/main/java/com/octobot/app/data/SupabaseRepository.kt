@@ -299,12 +299,18 @@ class SupabaseRepository(context: Context) : Repository {
             Result.failure(IllegalStateException(e.friendly()))
         }
 
-    override suspend fun loadMessages(conversationId: String, before: Long?, limit: Int): Result<List<Message>> =
+    override suspend fun loadMessages(
+        conversationId: String,
+        before: Long?,
+        after: Long?,
+        limit: Int,
+    ): Result<List<Message>> =
         runCatching {
             client.from("conversation_messages").select {
                 filter {
                     eq("conversation_id", conversationId)
                     if (before != null) lt("sent_at", Instant.ofEpochMilli(before).toString())
+                    if (after != null) gt("sent_at", Instant.ofEpochMilli(after).toString())
                 }
                 order("sent_at", Order.DESCENDING)
                 limit(limit.toLong())
