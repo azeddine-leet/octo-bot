@@ -9,7 +9,13 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -253,70 +259,121 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            val sel = selectedMessage
-            if (sel == null) {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (peer != null) {
-                                UserAvatar(peer!!, 32.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "@${peer!!.username}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+            AnimatedContent(
+                targetState = selectedMessage,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
+                label = "chatTopBar",
+            ) { sel ->
+                if (sel == null) {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (peer != null) {
+                                    UserAvatar(peer!!, 32.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "@${peer!!.username}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                } else {
+                                    Text("Chat", style = MaterialTheme.typography.titleMedium)
                                 }
-                            } else {
-                                Text("Chat", style = MaterialTheme.typography.titleMedium)
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                )
-            } else {
-                // Selected-message action bar (replaces the top bar).
-                val mine = sel.senderId == me?.id
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 2.dp) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                    )
+                } else {
+                    val mine = sel.senderId == me?.id
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 6.dp,
                     ) {
-                        IconButton(onClick = { selectedMessage = null }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
-                        }
-                        Text("1 selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = {
-                                vm.chatReplyTo.value = sel
-                                selectedMessage = null
-                            },
-                            enabled = !sel.deletedForEveryone,
-                        ) { Text("Reply") }
-                        if (sel.mediaKind == "text" && !sel.deletedForEveryone) {
-                            TextButton(
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { selectedMessage = null },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Cancel selection",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape,
+                            ) {
+                                Text(
+                                    "1",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                when {
+                                    sel.deletedForEveryone -> "Message deleted"
+                                    sel.mediaKind == "image" -> "Photo"
+                                    sel.mediaKind == "video" -> "Video"
+                                    sel.mediaKind == "audio" -> "Voice message"
+                                    else -> sel.text
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ActionPill(
+                                icon = ReplyIcon,
+                                label = "Reply",
+                                enabled = !sel.deletedForEveryone,
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(sel.text))
-                                    scope.launch { snackbarHostState.showSnackbar("Copied 📋") }
+                                    vm.chatReplyTo.value = sel
                                     selectedMessage = null
                                 },
-                            ) { Text("Copy") }
+                            )
+                            if (sel.mediaKind == "text" && !sel.deletedForEveryone) {
+                                ActionPill(
+                                    icon = CopyIcon,
+                                    label = "Copy",
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(sel.text))
+                                        scope.launch { snackbarHostState.showSnackbar("Copied 📋") }
+                                        selectedMessage = null
+                                    },
+                                )
+                            }
+                            ActionPill(
+                                icon = DeleteIcon,
+                                label = "Delete",
+                                error = true,
+                                enabled = !sel.deletedForEveryone,
+                                onClick = {
+                                    if (mine) vm.deleteChatMessage(sel) else vm.deleteChatMessageForMe(sel)
+                                    selectedMessage = null
+                                },
+                            )
                         }
-                        TextButton(
-                            onClick = {
-                                if (mine) vm.deleteChatMessage(sel) else vm.deleteChatMessageForMe(sel)
-                                selectedMessage = null
-                            },
-                            enabled = !sel.deletedForEveryone,
-                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -551,6 +608,65 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
 }
 
 private const val GROUP_WINDOW_MS = 5 * 60_000L
+
+/** Icon + label pill used in the selection action bar. */
+@Composable
+private fun ActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    error: Boolean = false,
+) {
+    val tint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        error -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = tint)
+    }
+}
+
+// Reply/Copy/Delete icons (not in the core icon set — embedded directly).
+private val ReplyIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Reply", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes("M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+    ).build()
+}
+
+private val CopyIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Copy", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+    ).build()
+}
+
+private val DeleteIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Delete", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+    ).build()
+}
 
 // Mic icon (not in the core icon set — embedded directly).
 private val MicIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
