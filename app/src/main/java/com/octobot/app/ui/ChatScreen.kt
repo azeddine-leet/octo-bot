@@ -11,12 +11,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +79,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -338,6 +346,8 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                             ActionPill(
                                 icon = ReplyIcon,
                                 label = "Reply",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 enabled = !sel.deletedForEveryone,
                                 onClick = {
                                     vm.chatReplyTo.value = sel
@@ -348,6 +358,10 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                                 ActionPill(
                                     icon = CopyIcon,
                                     label = "Copy",
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = if (isSystemInDarkTheme()) 0.45f else 1f,
+                                    ),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
                                     onClick = {
                                         clipboard.setText(AnnotatedString(sel.text))
                                         scope.launch { snackbarHostState.showSnackbar("Copied 📋") }
@@ -358,7 +372,10 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                             ActionPill(
                                 icon = DeleteIcon,
                                 label = "Delete",
-                                error = true,
+                                containerColor = if (isSystemInDarkTheme())
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                                else MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = LanternTide.signalRose(),
                                 enabled = !sel.deletedForEveryone,
                                 onClick = {
                                     if (mine) vm.deleteChatMessage(sel) else vm.deleteChatMessageForMe(sel)
@@ -401,33 +418,54 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                         }
                     }
                     itemsIndexed(messages, key = { _, m -> m.id }) { index, m ->
-                        val newer = messages.getOrNull(index - 1)
-                        val grouped = newer != null &&
-                            newer.senderId == m.senderId &&
-                            m.sentAt - newer.sentAt < GROUP_WINDOW_MS &&
-                            !m.deletedForEveryone
+                        val mine = m.senderId == me?.id
+                        fun sameRun(other: Message?): Boolean = other != null &&
+                            other.senderId == m.senderId &&
+                            !other.deletedForEveryone &&
+                            kotlin.math.abs(m.sentAt - other.sentAt) < GROUP_WINDOW_MS
+
+                        val newer = messages.getOrNull(index - 1) // visually below
+                        val older = messages.getOrNull(index + 1) // visually above
+                        val position = when {
+                            !sameRun(newer) && !sameRun(older) -> BubblePosition.Single
+                            !sameRun(older) -> BubblePosition.First
+                            !sameRun(newer) -> BubblePosition.Last
+                            else -> BubblePosition.Middle
+                        }
+                        val showChip = !sameRun(newer) // timestamp under the run's bottom bubble
+
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(top = if (grouped) 0.dp else 10.dp),
-                            horizontalArrangement = if (m.senderId == me?.id) Arrangement.End else Arrangement.Start,
+                                .animateItem()
+                                .padding(top = if (sameRun(newer)) 3.dp else 14.dp),
+                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                         ) {
-                            Column(horizontalAlignment = if (m.senderId == me?.id) Alignment.End else Alignment.Start) {
+                            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                                 ChatMessageContent(
                                     message = m,
-                                    mine = m.senderId == me?.id,
+                                    mine = mine,
                                     myId = me?.id,
                                     peerName = peer?.displayName,
+                                    position = position,
                                     onLongPress = { selectedMessage = m },
                                     selected = selectedMessage?.id == m.id,
                                 )
-                                if (!grouped) {
-                                    Text(
-                                        timeAgo(m.sentAt),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp),
-                                    )
+                                if (showChip) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                            alpha = if (isSystemInDarkTheme()) 0.35f else 0.8f,
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.padding(top = 5.dp),
+                                    ) {
+                                        Text(
+                                            timeAgo(m.sentAt),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -436,33 +474,51 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
             }
 
             // Reply context bar.
-            replyTo?.let { reply ->
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Replying to ${if (reply.senderId == me?.id) "yourself" else peer?.displayName}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+            AnimatedVisibility(
+                visible = replyTo != null,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 2 },
+                exit = fadeOut(tween(120)),
+            ) {
+                replyTo?.let { reply ->
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(3.dp)
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
                             )
-                            Text(
-                                when {
-                                    reply.deletedForEveryone -> "Message deleted"
-                                    reply.mediaKind != "text" -> mediaLabel(reply.mediaKind)
-                                    else -> reply.text
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        IconButton(onClick = { vm.chatReplyTo.value = null }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "Cancel reply")
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Replying to ${if (reply.senderId == me?.id) "yourself" else peer?.displayName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    when {
+                                        reply.deletedForEveryone -> "Message deleted"
+                                        reply.mediaKind != "text" -> mediaLabel(reply.mediaKind)
+                                        else -> reply.text
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            IconButton(onClick = { vm.chatReplyTo.value = null }, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Cancel reply",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -473,10 +529,16 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFFE84C7B)))
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(LanternTide.signalRose()),
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "Recording… 0:${recordSeconds.toString().padStart(2, '0')} / $MAX_AUDIO_SECONDS s",
@@ -484,40 +546,70 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { recording = false; runCatching { recorder.stop() }; runCatching { recorder.reset() }; recordFile?.delete(); recordFile = null }) {
-                        Text("Cancel")
+                        Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(
                         onClick = { stopRecordingAndSend() },
                         modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
                     ) {
-                        Icon(Icons.Filled.Send, contentDescription = "Send voice message", tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(
+                            Icons.Filled.Send,
+                            contentDescription = "Send voice message",
+                            tint = if (isSystemInDarkTheme()) Color(0xFF14121D) else Color.White,
+                        )
                     }
                 }
             } else {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     IconButton(
                         onClick = { showAttachSheet = true },
-                        modifier = Modifier.size(44.dp).clip(CircleShape),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(
+                                    alpha = if (isSystemInDarkTheme()) 0.45f else 1f,
+                                ),
+                            ),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Attach", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(4.dp))
+                    val fieldInteraction = remember { MutableInteractionSource() }
+                    val fieldFocused by fieldInteraction.collectIsFocusedAsState()
+                    val borderColor by animateColorAsState(
+                        if (fieldFocused) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(
+                            alpha = if (isSystemInDarkTheme()) 0.45f else 1f,
+                        ),
+                        animationSpec = tween(180),
+                        label = "fieldBorder",
+                    )
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it.take(1000) },
-                        placeholder = { Text("Message…") },
-                        shape = RoundedCornerShape(24.dp),
+                        placeholder = {
+                            Text(
+                                "Message…",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            )
+                        },
+                        shape = RoundedCornerShape(26.dp),
                         maxLines = 4,
+                        interactionSource = fieldInteraction,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                alpha = if (isSystemInDarkTheme()) 0.40f else 0.50f,
+                            ),
+                            focusedBorderColor = borderColor,
+                            unfocusedBorderColor = borderColor,
                         ),
                         modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -536,12 +628,12 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                         ) {
                             Icon(
                                 MicIcon,
                                 contentDescription = "Record voice message",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                     } else {
@@ -561,7 +653,7 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                             Icon(
                                 Icons.Filled.Send,
                                 contentDescription = "Send",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = if (isSystemInDarkTheme()) Color(0xFF14121D) else Color.White,
                             )
                         }
                     }
@@ -606,18 +698,16 @@ private const val GROUP_WINDOW_MS = 5 * 60_000L
 private fun ActionPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    contentColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
+    containerColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Transparent,
     enabled: Boolean = true,
-    error: Boolean = false,
 ) {
-    val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        error -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.primary
-    }
+    val tint = contentColor.copy(alpha = if (enabled) 1f else 0.35f)
     Row(
         Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(17.dp))
+            .background(if (enabled) containerColor else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

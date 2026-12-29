@@ -1,9 +1,11 @@
 package com.octobot.app.ui
 
 import android.media.MediaPlayer
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,18 +83,21 @@ fun ChatMessageContent(
     mine: Boolean,
     myId: String?,
     peerName: String?,
+    position: BubblePosition,
     onLongPress: () -> Unit,
     selected: Boolean = false,
 ) {
-    val bubbleColor =
-        if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val dark = isSystemInDarkTheme()
+    val bubbleColor = if (mine) MaterialTheme.colorScheme.primaryContainer else LanternTide.lanternSand()
     val contentColor =
         if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(
-        topStart = 18.dp,
-        topEnd = 18.dp,
-        bottomEnd = if (mine) 5.dp else 18.dp,
-        bottomStart = if (mine) 18.dp else 5.dp,
+    val shape = bubbleCorners(mine, position)
+
+    // Selected state: a soft primary wash instead of a hard border.
+    val selectedWash by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.10f else 0.08f)
+        else androidx.compose.ui.graphics.Color.Transparent,
+        label = "selectedWash",
     )
 
     Column(
@@ -101,20 +106,22 @@ fun ChatMessageContent(
             .widthIn(max = 280.dp)
             .clip(shape)
             .background(bubbleColor)
-            .then(
-                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-                else Modifier,
-            )
+            .then(if (mine) Modifier.background(LanternTide.inkBloom()) else Modifier)
+            .background(selectedWash)
             .combinedClickable(onClick = {}, onLongClick = onLongPress)
-            .padding(6.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         if (message.replyToId != null && !message.deletedForEveryone) {
-            Surface(
-                color = bubbleColor.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column {
                     Text(
                         if (message.replySenderId == myId) "You" else (peerName ?: "Reply"),
                         style = MaterialTheme.typography.labelSmall,
@@ -134,14 +141,14 @@ fun ChatMessageContent(
                     )
                 }
             }
-            Spacer(Modifier.size(4.dp))
+            Spacer(Modifier.size(5.dp))
         }
 
         when {
             message.deletedForEveryone -> Text(
                 "🚫 Message deleted",
                 style = MaterialTheme.typography.bodyMedium,
-                color = contentColor.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
             )
 
             message.mediaKind == "image" && message.mediaPath != null ->
