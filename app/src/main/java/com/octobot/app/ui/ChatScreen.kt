@@ -437,28 +437,41 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                         }),
                     )
                     Spacer(Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            if (draft.isNotBlank()) {
-                                vm.sendChat(draft.trim())
-                                draft = ""
-                            }
-                        },
-                        enabled = draft.isNotBlank(),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (draft.isNotBlank()) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                    ) {
-                        Icon(
-                            Icons.Filled.Send,
-                            contentDescription = "Send",
-                            tint = if (draft.isNotBlank()) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    // Messenger-style: mic when idle, send once there's text.
+                    if (draft.isBlank()) {
+                        IconButton(
+                            onClick = { requestRecord() },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            Icon(
+                                MicIcon,
+                                contentDescription = "Record voice message",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = {
+                                if (draft.isNotBlank()) {
+                                    vm.sendChat(draft.trim())
+                                    draft = ""
+                                }
+                            },
+                            enabled = draft.isNotBlank(),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        ) {
+                            Icon(
+                                Icons.Filled.Send,
+                                contentDescription = "Send",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }
@@ -536,13 +549,6 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("🎬 Video (up to $MAX_VIDEO_SECONDS s)") }
-                    TextButton(
-                        onClick = {
-                            showAttachSheet = false
-                            requestRecord()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("🎤 Voice message") }
                 }
             },
             confirmButton = {},
@@ -552,6 +558,22 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
 }
 
 private const val GROUP_WINDOW_MS = 5 * 60_000L
+
+// Mic icon (not in the core icon set — embedded directly).
+private val MicIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "Mic",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(
+            "M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z",
+        ),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+    ).build()
+}
 
 private fun mediaLabel(kind: String): String = when (kind) {
     "image" -> "📷 Photo"
