@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
  */
 object LanternTide {
 
-    /** Warm sand fill for the other person's bubbles. */
+    /** Warm blush fill for the other person's bubbles (paper-lantern pink). */
     @Composable
-    fun lanternSand(): Color =
-        if (isSystemInDarkTheme()) Color(0xFF3A2E2B) else Color(0xFFFFF3DF)
+    fun blushRose(): Color =
+        if (isSystemInDarkTheme()) Color(0xFF3A2A2F) else Color(0xFFF9E8ED)
 
     /** AA-safe rose for the recording dot / destructive accents. */
     @Composable

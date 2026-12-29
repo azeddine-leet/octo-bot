@@ -88,7 +88,7 @@ fun ChatMessageContent(
     selected: Boolean = false,
 ) {
     val dark = isSystemInDarkTheme()
-    val bubbleColor = if (mine) MaterialTheme.colorScheme.primaryContainer else LanternTide.lanternSand()
+    val bubbleColor = if (mine) MaterialTheme.colorScheme.primaryContainer else LanternTide.blushRose()
     val contentColor =
         if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val shape = bubbleCorners(mine, position)
