@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -104,6 +106,12 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
     var selectedMessage by remember { mutableStateOf<Message?>(null) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
+
+    // System back deselects the message (standard Android pattern); with no
+    // selection, back closes the chat as usual.
+    BackHandler(enabled = selectedMessage != null) {
+        selectedMessage = null
+    }
 
     // Recording state
     var recording by remember { mutableStateOf(false) }
@@ -294,30 +302,14 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                     val mine = sel.senderId == me?.id
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 3.dp,
-                        shadowElevation = 6.dp,
                     ) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .statusBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(
-                                onClick = { selectedMessage = null },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Cancel selection",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(10.dp))
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = CircleShape,
