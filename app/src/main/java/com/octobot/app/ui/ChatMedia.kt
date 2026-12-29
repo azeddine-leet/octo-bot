@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,8 @@ import coil3.request.crossfade
 import com.octobot.app.data.Message
 import com.octobot.app.data.mediaPublicUrl
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 const val MAX_VIDEO_SECONDS = 30 // "short videos" — recommended cap
 
@@ -194,11 +197,39 @@ private fun VideoBubble(url: String) {
     )
 }
 
+/** One voice message can play at a time — shared across all bubbles. */
+object AudioPlaybackManager {
+    private val _activeUrl = MutableStateFlow<String?>(null)
+    val activeUrl: StateFlow<String?> = _activeUrl
+    private var activePlayer: MediaPlayer? = null
+
+    /** Starts [player] for [url], pausing whatever was playing before. */
+    fun play(url: String, player: MediaPlayer) {
+        activePlayer?.let { old -> runCatching { old.pause() } }
+        activePlayer = player
+        _activeUrl.value = url
+        runCatching { player.seekTo(0) }
+        runCatching { player.start() }
+    }
+
+    fun stop() {
+        activePlayer?.let { runCatching { it.pause() } }
+        activePlayer = null
+        _activeUrl.value = null
+    }
+
+    /** Called when a player finishes naturally — the icon relaxes to play. */
+    fun finished(url: String) {
+        if (_activeUrl.value == url) stop()
+    }
+}
+
 /** Voice message bubble: play/pause + progress + duration. */
 @Composable
 private fun AudioBubble(url: String, accent: androidx.compose.ui.graphics.Color) {
     val context = LocalContext.current
-    var playing by remember { mutableStateOf(false) }
+    val activeUrl by AudioPlaybackManager.activeUrl.collectAsState()
+    val playing = activeUrl == url
     var progressMs by remember { mutableIntStateOf(0) }
     var durationMs by remember { mutableIntStateOf(0) }
 
@@ -211,22 +242,25 @@ private fun AudioBubble(url: String, accent: androidx.compose.ui.graphics.Color)
         } catch (e: Exception) {
             // offline / unplayable — leave the button inert
         }
+        player.setOnCompletionListener {
+            progressMs = durationMs
+            AudioPlaybackManager.finished(url)
+        }
         onDispose {
+            if (AudioPlaybackManager.activeUrl.value == url) AudioPlaybackManager.stop()
             runCatching { player.release() }
         }
     }
     LaunchedEffect(playing) {
+        if (playing) progressMs = 0
         while (playing) {
             progressMs = runCatching { player.currentPosition }.getOrDefault(0)
-            if (player.isPlaying) delay(200) else break
+            delay(200)
         }
     }
 
     fun toggle() {
-        runCatching {
-            if (playing) player.pause() else player.start()
-            playing = !playing
-        }
+        if (playing) AudioPlaybackManager.stop() else AudioPlaybackManager.play(url, player)
     }
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(210.dp)) {
