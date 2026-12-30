@@ -75,6 +75,10 @@ data class Message(
 fun mediaPublicUrl(path: String): String =
     "${com.octobot.app.BuildConfig.SUPABASE_URL}/storage/v1/object/public/chat-media/$path"
 
+/** Public ask page for a profile — the share link of the growth loop. */
+fun askPageUrl(username: String): String =
+    "${com.octobot.app.BuildConfig.SUPABASE_URL}/functions/v1/ask-page?u=$username"
+
 data class AppState(
     val myUser: User?,
     val users: List<User>,

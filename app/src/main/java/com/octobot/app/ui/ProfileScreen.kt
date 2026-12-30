@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -55,11 +56,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.octobot.app.MainViewModel
 import com.octobot.app.data.AppState
 import com.octobot.app.data.User
+import com.octobot.app.data.askPageUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -161,7 +164,13 @@ fun ProfileScreen(
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("octobot.me/u/${me.username}", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                askPageUrl(me.username),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 240.dp),
+                            )
                             Spacer(Modifier.width(6.dp))
                             Text("Copy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
@@ -271,7 +280,7 @@ private fun RowScope.StatCell(count: Int, label: String) {
 
 private fun copyLink(context: Context, me: User, snackbarHostState: SnackbarHostState, scope: CoroutineScope) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("OctoBot link", "octobot.me/u/${me.username}"))
+    clipboard.setPrimaryClip(ClipData.newPlainText("OctoBot link", askPageUrl(me.username)))
     scope.launch { snackbarHostState.showSnackbar("Profile link copied 📋") }
 }
 

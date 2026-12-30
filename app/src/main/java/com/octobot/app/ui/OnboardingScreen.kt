@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.octobot.app.MainViewModel
 import com.octobot.app.data.NewProfile
 import com.octobot.app.data.User
+import com.octobot.app.data.askPageUrl
 
 private enum class OnboardingMode { SignIn, SignUp }
 
@@ -353,9 +354,11 @@ private fun SignUpProfileSection(
             Text(preview.bio, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Text(
-                "octobot.me/u/${preview.username}",
+                askPageUrl(preview.username),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
     }
