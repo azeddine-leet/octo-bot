@@ -304,14 +304,22 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                                         )
                                     }
                                 } else if (peer != null) {
+                                    val lastActive = conversation?.peerLastActiveAt
+                                    val online = lastActive != null &&
+                                        System.currentTimeMillis() - lastActive < ONLINE_WINDOW_MS
                                     UserAvatar(peer!!, 32.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            "@${peer!!.username}",
+                                            when {
+                                                online -> "Online now"
+                                                lastActive != null -> "last seen ${timeAgo(lastActive)}"
+                                                else -> "@${peer!!.username}"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (online) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 } else {
@@ -479,6 +487,8 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                                     selected = selectedMessage?.id == m.id,
                                 )
                                 if (showChip) {
+                                    val readByPeer = mine && conversation?.peerLastReadAt != null &&
+                                        m.sentAt <= conversation!!.peerLastReadAt!!
                                     Surface(
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(
                                             alpha = if (isSystemInDarkTheme()) 0.35f else 0.8f,
@@ -487,9 +497,10 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                                         modifier = Modifier.padding(top = 5.dp),
                                     ) {
                                         Text(
-                                            timeAgo(m.sentAt),
+                                            timeAgo(m.sentAt) + if (readByPeer) " · Read" else "",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                            color = if (readByPeer) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                         )
                                     }
@@ -764,6 +775,7 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
 }
 
 private const val GROUP_WINDOW_MS = 5 * 60_000L
+private const val ONLINE_WINDOW_MS = 3 * 60_000L
 
 /** Icon + label pill used in the selection action bar. */
 @Composable

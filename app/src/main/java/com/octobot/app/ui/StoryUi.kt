@@ -53,8 +53,7 @@ fun storyTimeLeft(createdAt: Long): String {
 }
 
 /**
- * Avatar with the classic story ring. [onClick] makes the whole avatar tappable;
- * [showAddBadge] adds a small "+" (own profile, no active story).
+ * Avatar with the classic story ring. [onClick] makes the whole avatar tappable.
  */
 @Composable
 fun StoryAvatar(
@@ -62,7 +61,6 @@ fun StoryAvatar(
     size: Dp,
     hasStory: Boolean,
     onClick: (() -> Unit)? = null,
-    showAddBadge: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -76,17 +74,6 @@ fun StoryAvatar(
         contentAlignment = Alignment.Center,
     ) {
         UserAvatar(user, size - 4.dp)
-        if (showAddBadge && !hasStory) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondary)
-                    .border(2.dp, Color.White, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Text("+", color = Color.White, fontSize = 15.sp) }
-        }
     }
 }
 

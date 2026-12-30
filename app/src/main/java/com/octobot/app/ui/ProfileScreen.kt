@@ -90,6 +90,9 @@ fun ProfileScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { Text("Profile", style = MaterialTheme.typography.titleMedium) }
+
+        // Identity
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -99,20 +102,40 @@ fun ProfileScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     StoryAvatar(
                         user = me,
                         size = 88.dp,
                         hasStory = myStory != null,
-                        showAddBadge = true,
                         onClick = {
                             if (myStory != null) viewingStoryId = myStory.id else showStoryEditor = true
                         },
                     )
-                    Spacer(Modifier.height(10.dp))
-                    // Prominent story affordance — the ring alone was too easy to miss.
+                    Spacer(Modifier.height(14.dp))
+                    Text(me.displayName, style = MaterialTheme.typography.headlineSmall)
+                    Text("@${me.username}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    if (me.bio.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            me.bio,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (me.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            me.tags.forEach { tag -> TagChip(tag) }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    // Story pill — the main affordance for sharing a thought.
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(50),
@@ -128,34 +151,13 @@ fun ProfileScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 if (myStory != null) "Your story · ${storyTimeLeft(myStory.createdAt)} left"
-                                else "Add a story — share a thought",
+                                else "Share a story — a thought for 24h",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(me.displayName, style = MaterialTheme.typography.headlineSmall)
-                    Text("@${me.username}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    if (me.bio.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            me.bio,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    if (me.tags.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            me.tags.forEach { tag -> TagChip(tag) }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
                         Row(
                             Modifier
@@ -174,22 +176,46 @@ fun ProfileScreen(
                             Text("Copy", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(Modifier.fillMaxWidth()) {
-                        StatCell(myAnswers.size, "answers")
-                        StatCell(receivedCount, "questions")
-                        StatCell(likesReceived, "likes")
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Edit profile")
-                    }
                 }
             }
         }
-        item { Text("My answers", style = MaterialTheme.typography.titleMedium) }
+
+        // Stats
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Row(Modifier.padding(vertical = 16.dp)) {
+                    StatCell(myAnswers.size, "answers")
+                    StatCell(receivedCount, "questions")
+                    StatCell(likesReceived, "likes")
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = { editing = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Edit profile")
+            }
+        }
+
+        item {
+            Text(
+                "My answers",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         if (myAnswers.isEmpty()) {
             item {
                 Text(

@@ -141,6 +141,18 @@ class SupabaseRepository(context: Context) : Repository {
     override suspend fun refresh() {
         val session = auth.currentSessionOrNull() ?: return
         val uid = session.user?.id ?: return
+        // Presence heartbeat (throttled to one write per 3 minutes).
+        val now = System.currentTimeMillis()
+        if (now - lastHeartbeatAt > HEARTBEAT_INTERVAL_MS) {
+            lastHeartbeatAt = now
+            runCatching {
+                client.from("profiles").update({
+                    set("last_active_at", Instant.now().toString())
+                }) {
+                    filter { eq("id", uid) }
+                }
+            }
+        }
         coroutineScope {
             val profilesD = async { client.from("profiles").select().decodeList<ProfileRow>() }
             val feedD = async { client.from("feed_questions").select().decodeList<QuestionRow>() }
@@ -609,6 +621,9 @@ class SupabaseRepository(context: Context) : Repository {
         val anonymous: Boolean = false,
         val revealed: Boolean = false,
         @SerialName("i_am_initiator") val iAmInitiator: Boolean = false,
+        @SerialName("last_message_mine") val lastMessageMine: Boolean = false,
+        @SerialName("peer_last_read_at") val peerLastReadAt: String? = null,
+        @SerialName("peer_last_active_at") val peerLastActiveAt: String? = null,
     )
 
     @Serializable
@@ -702,6 +717,9 @@ class SupabaseRepository(context: Context) : Repository {
         anonymous = anonymous,
         revealed = revealed,
         iAmInitiator = iAmInitiator,
+        lastMessageMine = lastMessageMine,
+        peerLastReadAt = peerLastReadAt?.let { Instant.parse(it).toEpochMilli() },
+        peerLastActiveAt = peerLastActiveAt?.let { Instant.parse(it).toEpochMilli() },
     )
 
     private fun MessageRow.toModel() = Message(
@@ -734,5 +752,9 @@ class SupabaseRepository(context: Context) : Repository {
     private companion object {
         const val STORY_TTL_MS = 24 * 60 * 60 * 1000L
         const val MEDIA_BUCKET = "chat-media"
+        const val HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000L
+
+        @Volatile
+        var lastHeartbeatAt: Long = 0L
     }
 }

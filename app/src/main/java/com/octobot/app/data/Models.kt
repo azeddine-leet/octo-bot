@@ -53,6 +53,12 @@ data class Conversation(
     val anonymous: Boolean = false,
     val revealed: Boolean = false,
     val iAmInitiator: Boolean = false,
+    /** True when the LAST message in the thread is mine (for ✓✓ receipts). */
+    val lastMessageMine: Boolean = false,
+    /** The peer's read cursor — my messages at/before this are "Read". */
+    val peerLastReadAt: Long? = null,
+    /** Peer's heartbeat — presence ("online" within a few minutes). */
+    val peerLastActiveAt: Long? = null,
 )
 
 /**
