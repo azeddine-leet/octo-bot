@@ -266,7 +266,7 @@ class SupabaseRepository(context: Context) : Repository {
 
     // ---- chat (DMs) ----
 
-    override suspend fun getOrCreateConversation(peerId: String): Result<String> =
+    override suspend fun getOrCreateConversation(peerId: String, anonymous: Boolean): Result<String> =
         try {
             val uid = auth.currentSessionOrNull()?.user?.id
                 ?: throw IllegalStateException("Sign in to send messages")
@@ -285,7 +285,14 @@ class SupabaseRepository(context: Context) : Repository {
                 // Insert may race with the other side; the unique pair constraint
                 // makes the loser's insert fail, then the re-select finds the row.
                 runCatching {
-                    client.from("conversations").insert(NewConversationRow(userA = a, userB = b))
+                    client.from("conversations").insert(
+                        NewConversationRow(
+                            userA = a,
+                            userB = b,
+                            anonymous = anonymous,
+                            anonymousInitiatorId = if (anonymous) uid else null,
+                        ),
+                    )
                 }
                 val created = client.from("conversations").select {
                     filter {
@@ -297,6 +304,16 @@ class SupabaseRepository(context: Context) : Repository {
             }
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun revealConversation(conversationId: String): Result<Unit> =
+        repo {
+            client.from("conversations").update({
+                set("revealed", true)
+            }) {
+                filter { eq("id", conversationId) }
+            }
+            refresh()
         }
 
     override suspend fun loadMessages(
@@ -581,27 +598,32 @@ class SupabaseRepository(context: Context) : Repository {
     @Serializable
     private data class ConversationRow(
         @SerialName("conversation_id") val conversationId: String,
-        @SerialName("peer_id") val peerId: String,
-        @SerialName("peer_username") val peerUsername: String,
-        @SerialName("peer_display_name") val peerDisplayName: String,
-        @SerialName("peer_emoji") val peerEmoji: String,
-        @SerialName("peer_color_hex") val peerColorHex: String,
+        @SerialName("peer_id") val peerId: String? = null,
+        @SerialName("peer_username") val peerUsername: String? = null,
+        @SerialName("peer_display_name") val peerDisplayName: String? = null,
+        @SerialName("peer_emoji") val peerEmoji: String? = null,
+        @SerialName("peer_color_hex") val peerColorHex: String? = null,
         @SerialName("last_message_text") val lastMessageText: String? = null,
         @SerialName("last_message_at") val lastMessageAt: String? = null,
         val unread: Int = 0,
+        val anonymous: Boolean = false,
+        val revealed: Boolean = false,
+        @SerialName("i_am_initiator") val iAmInitiator: Boolean = false,
     )
 
     @Serializable
     private data class NewConversationRow(
         @SerialName("user_a") val userA: String,
         @SerialName("user_b") val userB: String,
+        val anonymous: Boolean = false,
+        @SerialName("anonymous_initiator_id") val anonymousInitiatorId: String? = null,
     )
 
     @Serializable
     private data class MessageRow(
         val id: String,
         @SerialName("conversation_id") val conversationId: String,
-        @SerialName("sender_id") val senderId: String,
+        @SerialName("sender_id") val senderId: String? = null,
         val text: String,
         @SerialName("sent_at") val sentAt: String,
         @SerialName("deleted_for_everyone") val deletedForEveryone: Boolean = false,
@@ -677,6 +699,9 @@ class SupabaseRepository(context: Context) : Repository {
         lastMessageText = lastMessageText,
         lastMessageAt = lastMessageAt?.let { Instant.parse(it).toEpochMilli() },
         unread = unread,
+        anonymous = anonymous,
+        revealed = revealed,
+        iAmInitiator = iAmInitiator,
     )
 
     private fun MessageRow.toModel() = Message(

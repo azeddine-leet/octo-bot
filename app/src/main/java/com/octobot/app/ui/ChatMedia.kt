@@ -123,7 +123,11 @@ fun ChatMessageContent(
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
-                        if (message.replySenderId == myId) "You" else (peerName ?: "Reply"),
+                        when {
+                            message.replySenderId == null -> "Anonymous"
+                            message.replySenderId == myId -> "You"
+                            else -> peerName ?: "Reply"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

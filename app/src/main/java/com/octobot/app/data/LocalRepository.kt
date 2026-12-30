@@ -133,7 +133,7 @@ class LocalRepository(context: Context) : Repository {
 
     // ---- chat (DMs), offline demo ----
 
-    override suspend fun getOrCreateConversation(peerId: String): Result<String> =
+    override suspend fun getOrCreateConversation(peerId: String, anonymous: Boolean): Result<String> =
         withContext(Dispatchers.IO) {
             val me = _state.value.myUser
             val peer = userById(peerId)
@@ -158,10 +158,23 @@ class LocalRepository(context: Context) : Repository {
                         lastMessageText = null,
                         lastMessageAt = null,
                         unread = 0,
+                        anonymous = anonymous,
+                        revealed = false,
+                        iAmInitiator = anonymous,
                     ),
                 )
             }
             Result.success(cid)
+        }
+
+    override suspend fun revealConversation(conversationId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            update {
+                it.copy(conversations = it.conversations.map { c ->
+                    if (c.id == conversationId) c.copy(revealed = true) else c
+                })
+            }
+            Result.success(Unit)
         }
 
     override suspend fun loadMessages(
@@ -348,15 +361,18 @@ class LocalRepository(context: Context) : Repository {
 
     private fun conversationToJson(c: Conversation) = JSONObject()
         .put("id", c.id)
-        .put("peer", c.peerId)
+        .put("peer", c.peerId ?: JSONObject.NULL)
         .put("last", c.lastMessageText ?: "")
         .put("lastAt", c.lastMessageAt ?: 0L)
         .put("unread", c.unread)
+        .put("anonymous", c.anonymous)
+        .put("revealed", c.revealed)
+        .put("initiator", c.iAmInitiator)
 
     private fun messageToJson(m: Message) = JSONObject()
         .put("id", m.id)
         .put("conv", m.conversationId)
-        .put("sender", m.senderId)
+        .put("sender", m.senderId ?: JSONObject.NULL)
         .put("text", m.text)
         .put("sentAt", m.sentAt)
 
@@ -423,7 +439,7 @@ class LocalRepository(context: Context) : Repository {
     private fun messageFromJson(j: JSONObject) = Message(
         id = j.optString("id"),
         conversationId = j.optString("conv"),
-        senderId = j.optString("sender"),
+        senderId = if (j.isNull("sender")) null else j.optString("sender"),
         text = j.optString("text"),
         sentAt = j.optLong("sentAt"),
     )

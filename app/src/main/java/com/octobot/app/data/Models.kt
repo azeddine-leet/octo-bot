@@ -41,21 +41,29 @@ data class Story(
 /** One row in my Chats list: peer, last message, unread count. */
 data class Conversation(
     val id: String,
-    val peerId: String,
-    val peerUsername: String,
-    val peerDisplayName: String,
-    val peerEmoji: String,
-    val peerColorHex: String,
+    val peerId: String?,
+    val peerUsername: String?,
+    val peerDisplayName: String?,
+    val peerEmoji: String?,
+    val peerColorHex: String?,
     val lastMessageText: String?,
     val lastMessageAt: Long?,
     val unread: Int,
+    /** Anonymous chat: the initiator is masked until they reveal. */
+    val anonymous: Boolean = false,
+    val revealed: Boolean = false,
+    val iAmInitiator: Boolean = false,
 )
 
-/** A DM. Unlike questions, the sender identity IS visible to the recipient. */
+/**
+ * A DM. Unlike questions, the sender identity IS visible to the recipient —
+ * EXCEPT in anonymous chats, where the initiator's [senderId] is null until
+ * they reveal themselves.
+ */
 data class Message(
     val id: String,
     val conversationId: String,
-    val senderId: String,
+    val senderId: String?,
     val text: String,
     val sentAt: Long,
     /** Tombstone: sender deleted it for everyone (renders as "Message deleted"). */

@@ -37,7 +37,10 @@ interface Repository {
     suspend fun report(contentType: String, contentId: String, contentText: String, reason: String): Result<Unit>
 
     /** Finds (or creates) the 1:1 conversation with [peerId] and returns its id. */
-    suspend fun getOrCreateConversation(peerId: String): Result<String>
+    suspend fun getOrCreateConversation(peerId: String, anonymous: Boolean = false): Result<String>
+
+    /** Reveals the initiator's identity in an anonymous chat (retroactive). */
+    suspend fun revealConversation(conversationId: String): Result<Unit>
 
     /**
      * Keyset-paginated messages for a thread: newest [limit], older than

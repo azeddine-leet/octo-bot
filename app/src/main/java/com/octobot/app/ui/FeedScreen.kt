@@ -22,7 +22,7 @@ fun FeedScreen(
     vm: MainViewModel,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
-    onOpenChat: (conversationId: String, peerId: String) -> Unit,
+    onOpenChat: (conversationId: String, peerId: String?) -> Unit,
 ) {
     val answered = remember(state.questions) {
         state.questions.filter { it.answerText.isNotEmpty() }.sortedByDescending { it.answeredAt }

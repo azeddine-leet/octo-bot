@@ -113,7 +113,7 @@ fun QuestionCard(
     showAuthor: Boolean,
     snackbarHostState: SnackbarHostState? = null,
     scope: CoroutineScope? = null,
-    onOpenChat: ((conversationId: String, peerId: String) -> Unit)? = null,
+    onOpenChat: ((conversationId: String, peerId: String?) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current

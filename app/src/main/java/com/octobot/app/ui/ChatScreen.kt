@@ -85,8 +85,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.octobot.app.MainViewModel
+import com.octobot.app.data.Conversation
 import com.octobot.app.data.Message
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,10 +99,11 @@ const val MAX_AUDIO_SECONDS = 60
 /** One DM thread: text, replies, media (photo/GIF/video/voice), delete semantics. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack: () -> Unit) {
+fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     val messages by vm.chatMessages.collectAsState()
     val peer by vm.chatPeer.collectAsState()
+    val conversation by vm.chatConversation.collectAsState()
     val replyTo by vm.chatReplyTo.collectAsState()
     val loadingOlder by vm.chatLoadingOlder.collectAsState()
     val me = state.myUser
@@ -114,6 +117,11 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
     var selectedMessage by remember { mutableStateOf<Message?>(null) }
     var showAttachSheet by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
+    var showRevealDialog by remember { mutableStateOf(false) }
+
+    // Anonymous chat presentation: the recipient sees a mask until revealed.
+    val anonMasked = conversation?.anonymous == true && conversation?.revealed != true && conversation?.iAmInitiator != true
+    val canReveal = conversation?.anonymous == true && conversation?.revealed != true && conversation?.iAmInitiator == true
 
     // System back deselects the message (standard Android pattern); with no
     // selection, back closes the chat as usual.
@@ -284,7 +292,18 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                     CenterAlignedTopAppBar(
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (peer != null) {
+                                if (anonMasked) {
+                                    Text("🤫", fontSize = 22.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text("Anonymous", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "They can reveal themselves later",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                } else if (peer != null) {
                                     UserAvatar(peer!!, 32.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
@@ -442,6 +461,14 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
                         ) {
                             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                                if (m.senderId == null && !sameRun(newer)) {
+                                    Text(
+                                        "Anonymous 🤫",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 3.dp),
+                                    )
+                                }
                                 ChatMessageContent(
                                     message = m,
                                     mine = mine,
@@ -468,6 +495,28 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Reveal banner for the anonymous initiator.
+            if (canReveal) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "🤫 You're chatting anonymously",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { showRevealDialog = true }) {
+                            Text("Reveal yourself", color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                 }
@@ -660,6 +709,29 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String, onBack
                 }
             }
         }
+    }
+
+    // Reveal confirmation.
+    if (showRevealDialog) {
+        AlertDialog(
+            onDismissRequest = { showRevealDialog = false },
+            title = { Text("Reveal yourself?") },
+            text = {
+                Text(
+                    "They'll see who you are — including your past messages in this chat. This can't be undone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.revealConversation(conversationId)
+                        showRevealDialog = false
+                    },
+                ) { Text("Reveal") }
+            },
+            dismissButton = { TextButton(onClick = { showRevealDialog = false }) { Text("Cancel") } },
+        )
     }
 
     // Attachment sheet.

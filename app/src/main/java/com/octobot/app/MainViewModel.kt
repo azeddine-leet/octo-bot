@@ -3,6 +3,7 @@ package com.octobot.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.octobot.app.data.NewProfile
+import com.octobot.app.data.Conversation
 import com.octobot.app.data.Message
 import com.octobot.app.data.PushManager
 import com.octobot.app.data.Repositories
@@ -101,6 +102,9 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** Id of the conversation currently open in ChatScreen, if any. */
     val chatConversationId = MutableStateFlow<String?>(null)
 
+    /** The open conversation's metadata (anonymous flags live here). */
+    val chatConversation = MutableStateFlow<Conversation?>(null)
+
     /** Peer profile of the open thread (for the top bar). */
     val chatPeer = MutableStateFlow<User?>(null)
 
@@ -114,9 +118,10 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     val chatReachedTop = MutableStateFlow(false)
 
     /** Opens a thread: loads the latest page and clears unread. */
-    fun openChat(conversationId: String, peerId: String) = viewModelScope.launch {
+    fun openChat(conversationId: String, peerId: String?) = viewModelScope.launch {
         chatConversationId.value = conversationId
-        chatPeer.value = repo.state.value.users.firstOrNull { it.id == peerId }
+        chatConversation.value = repo.state.value.conversations.firstOrNull { it.id == conversationId }
+        chatPeer.value = peerId?.let { id -> repo.state.value.users.firstOrNull { it.id == id } }
         chatMessages.value = emptyList()
         chatReachedTop.value = false
         repo.loadMessages(conversationId)
@@ -209,15 +214,22 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** Clears the open thread when leaving ChatScreen. */
     fun closeChat() {
         chatConversationId.value = null
+        chatConversation.value = null
         chatPeer.value = null
         chatMessages.value = emptyList()
     }
 
     /** Starts (or finds) a conversation with [peerId]; returns its id, or null on failure. */
-    suspend fun ensureConversation(peerId: String): String? {
-        val res = repo.getOrCreateConversation(peerId)
+    suspend fun ensureConversation(peerId: String, anonymous: Boolean = false): String? {
+        val res = repo.getOrCreateConversation(peerId, anonymous)
         res.onFailure { error.value = it.message }
         return res.getOrNull()
+    }
+
+    /** Reveals the initiator's identity in an anonymous chat. */
+    fun revealConversation(conversationId: String) = viewModelScope.launch {
+        repo.revealConversation(conversationId).onFailure { error.value = it.message }
+        pollChat()
     }
 
     /** Updates the signed-in account's password (server-side re-auth included). */

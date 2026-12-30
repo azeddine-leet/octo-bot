@@ -108,7 +108,7 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
                 vm = vm,
                 state = state,
                 initialTab = initialTab,
-                onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/$peerId") },
+                onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/${peerId ?: "none"}") },
                 onOpenSettings = { nav.navigate("settings") },
             )
         }
@@ -117,7 +117,7 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
         }
         composable("chat/{cid}/{peerId}") { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
-            val peerId = entry.arguments?.getString("peerId") ?: return@composable
+            val peerId = entry.arguments?.getString("peerId")?.takeIf { it != "none" }
             ChatScreen(
                 vm = vm,
                 conversationId = cid,
@@ -134,7 +134,7 @@ fun MainScreen(
     vm: MainViewModel,
     state: AppState,
     initialTab: Int = 0,
-    onOpenChat: (conversationId: String, peerId: String) -> Unit,
+    onOpenChat: (conversationId: String, peerId: String?) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }

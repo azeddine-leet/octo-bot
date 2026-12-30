@@ -30,7 +30,7 @@ import com.octobot.app.data.User
 
 /** My DM conversations: peer, last message, unread badge. */
 @Composable
-fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: String) -> Unit) {
+fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: String?) -> Unit) {
     val conversations = state.conversations.sortedByDescending { it.lastMessageAt ?: 0L }
     if (conversations.isEmpty()) {
         EmptyState("No conversations yet — find someone and say hi 💬", "💬")
@@ -43,6 +43,11 @@ fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: St
     ) {
         item { Text("Messages", style = MaterialTheme.typography.titleMedium) }
         items(conversations, key = { it.id }) { c ->
+            // Anonymous chats mask the initiator from the recipient.
+            val masked = c.anonymous && !c.revealed && !c.iAmInitiator
+            val name = if (masked) "Anonymous" else (c.peerDisplayName ?: "Unknown")
+            val emoji = if (masked) "🤫" else (c.peerEmoji ?: "👤")
+            val color = if (masked) "#6A4DF4" else (c.peerColorHex ?: "#6A4DF4")
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -53,13 +58,13 @@ fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: St
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         UserAvatar(
-                            user = User(c.peerId, c.peerUsername, c.peerDisplayName, c.peerEmoji, c.peerColorHex, ""),
+                            user = User(c.peerId ?: "anon", c.peerUsername ?: "anonymous", name, emoji, color, ""),
                             size = 44.dp,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.peerDisplayName, style = MaterialTheme.typography.titleSmall)
+                        Text(name, style = MaterialTheme.typography.titleSmall)
                         Text(
                             c.lastMessageText ?: "Say hi 👋",
                             style = MaterialTheme.typography.bodySmall,

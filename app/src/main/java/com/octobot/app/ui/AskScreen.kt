@@ -49,13 +49,14 @@ fun AskScreen(
     vm: MainViewModel,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
-    onOpenChat: (conversationId: String, peerId: String) -> Unit,
+    onOpenChat: (conversationId: String, peerId: String?) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<User?>(null) }
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
     var blockingUser by remember { mutableStateOf<User?>(null) }
     var reportingStory by remember { mutableStateOf<Story?>(null) }
+    var messageTarget by remember { mutableStateOf<User?>(null) }
     val me = state.myUser
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
     val viewingStoryOwner = viewingStory?.let { s -> state.users.firstOrNull { it.id == s.userId } }
@@ -151,9 +152,7 @@ fun AskScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.clickable {
-                                            scope.launch {
-                                                vm.ensureConversation(u.id)?.let { onOpenChat(it, u.id) }
-                                            }
+                                            messageTarget = u
                                         },
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -187,6 +186,38 @@ fun AskScreen(
                 }
                 selected = null
             },
+        )
+    }
+
+    // Message mode picker: named vs anonymous chat.
+    messageTarget?.let { u ->
+        AlertDialog(
+            onDismissRequest = { messageTarget = null },
+            title = { Text("Message @${u.username}") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            messageTarget = null
+                            scope.launch {
+                                vm.ensureConversation(u.id)?.let { onOpenChat(it, u.id) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("💬 Message — they'll see who you are") }
+                    TextButton(
+                        onClick = {
+                            messageTarget = null
+                            scope.launch {
+                                vm.ensureConversation(u.id, anonymous = true)?.let { onOpenChat(it, u.id) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("🤫 Anonymous chat — you can reveal yourself later") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { messageTarget = null }) { Text("Cancel") } },
         )
     }
 
