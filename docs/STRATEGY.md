@@ -27,7 +27,23 @@ Deep-connection design: rooms seeded by thoughtful AI prompts, a culture of real
 
 Not building: a standalone AI chatbot. AI serves the product's loops, it is not the product.
 
-## 4. Growth engine
+## 4. Discovery model
+
+**Inputs (two, never a gate):**
+
+1. **Tags — explicit, user-owned.** People choose how they're found. `#tag` search already exists; Clubs are tags at scale. The primary signal.
+2. **Geo — implicit, private, soft.** No country picker, no country on profiles, nothing displayed. An approximate region is derived silently at signup, stored privately (never in any view or grant), and used ONLY as a ranking prior: the feed *tends* toward same-country by default, but everyone is findable everywhere via search/tags/clubs. No walls, no labels.
+
+**Surfaces:**
+- **Feed** — transparent ranking: recency + answer rate + shared interests + (soft) geo prior, with a "why" chip on every card ("same country · answers fast", "shared interest: books"). Degrades gracefully (country → region → world) with honest labels; never an empty feed.
+- **People (Ask tab)** — `#tag` search, an **"Answering now"** rail (activity-based: answered/replied in the last ~30 min or live story — never raw presence), and clubs.
+- **Clubs** — interest-first rooms; the club IS the filter.
+
+**Recipient-side opt-in (the anti-gate):** Settings → *"Prefer questions from people near me"* — off by default. The recipient chooses; the platform never imposes. Combined with rate limits, silent blocks, and inbox pause, this handles cross-region friction without gating anyone.
+
+**Ranking philosophy:** transparent, explainable, no ML until scale forces it — and the "why" chips stay even then.
+
+## 6. Growth engine
 
 **The ask-link loop, ignited by micro-creators.** `octobot.me/u/username` is a real web page: ask without the app, claim your own page, every answer becomes a shareable card. Lever = share rate and claim rate, not more features.
 
@@ -47,7 +63,7 @@ Not building: a standalone AI chatbot. AI serves the product's loops, it is not 
 
 **Deferred:** native iOS, follows, discover (as a separate surface), paid ads, cash referrals.
 
-## 6. Gates (when do we scale?)
+## 8. Gates (when do we scale?)
 
 Hand-recruit **100 activated users** first. Then, before spending on growth:
 
@@ -58,7 +74,7 @@ Hand-recruit **100 activated users** first. Then, before spending on growth:
 
 If answer rate <60% or D7 <10%: **stop seeding — the bucket leaks.** 100K is a 12–18 month compounding goal.
 
-## 7. Risks & counter-moves
+## 9. Risks & counter-moves
 
 - **Copycats** — schema is copyable; the trust record isn't. Publish the audit, the CI badge, the covenant.
 - **Platform policy (anonymous apps)** — lead with "accountable anonymity" (email auth, server-side limits, reports, operator attribution for enforcement). 17+ positioning. Safety-by-design dossier for stores.
