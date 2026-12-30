@@ -27,6 +27,9 @@ object AppSettings {
     private val _notifyReactions = MutableStateFlow(read("notify_reactions", true))
     val notifyReactions: StateFlow<Boolean> = _notifyReactions
 
+    private val _notifyMessages = MutableStateFlow(read("notify_messages", true))
+    val notifyMessages: StateFlow<Boolean> = _notifyMessages
+
     fun setNewQuestions(value: Boolean) {
         _notifyNewQuestions.value = value
         write("notify_new_questions", value)
@@ -40,6 +43,11 @@ object AppSettings {
     fun setReactions(value: Boolean) {
         _notifyReactions.value = value
         write("notify_reactions", value)
+    }
+
+    fun setMessages(value: Boolean) {
+        _notifyMessages.value = value
+        write("notify_messages", value)
     }
 
     private fun read(key: String, default: Boolean): Boolean = prefs?.getBoolean(key, default) ?: default

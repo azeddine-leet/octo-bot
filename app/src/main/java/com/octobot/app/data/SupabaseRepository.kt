@@ -383,6 +383,19 @@ class SupabaseRepository(context: Context) : Repository {
             }
         }
 
+    override suspend fun registerPushToken(token: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id ?: return@repo
+            client.from("push_tokens").upsert(PushTokenRow(userId = uid, fcmToken = token))
+        }
+
+    override suspend fun unregisterPushToken(token: String): Result<Unit> =
+        repo {
+            client.from("push_tokens").delete {
+                filter { eq("fcm_token", token) }
+            }
+        }
+
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
         repo {
             client.from("questions").insert(NewQuestionRow(toUserId = toUserId, text = text))
@@ -613,6 +626,13 @@ class SupabaseRepository(context: Context) : Repository {
     private data class MessageDeletionRow(
         @SerialName("message_id") val messageId: String,
         @SerialName("user_id") val userId: String,
+    )
+
+    @Serializable
+    private data class PushTokenRow(
+        @SerialName("user_id") val userId: String,
+        @SerialName("fcm_token") val fcmToken: String,
+        val platform: String = "android",
     )
 
     @Serializable

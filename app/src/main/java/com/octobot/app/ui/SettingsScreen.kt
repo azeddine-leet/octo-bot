@@ -58,6 +58,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val notifyNew by AppSettings.notifyNewQuestions.collectAsState()
     val notifyAnswers by AppSettings.notifyAnswers.collectAsState()
     val notifyReactions by AppSettings.notifyReactions.collectAsState()
+    val notifyMessages by AppSettings.notifyMessages.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -138,6 +139,13 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         subtitle = "Likes on your answers and stories",
                         checked = notifyReactions,
                         onChecked = { AppSettings.setReactions(it) },
+                    )
+                    SettingsSwitchRow(
+                        emoji = "💬",
+                        title = "Messages",
+                        subtitle = "New direct messages",
+                        checked = notifyMessages,
+                        onChecked = { AppSettings.setMessages(it) },
                     )
                 }
             }

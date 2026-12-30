@@ -77,6 +77,12 @@ interface Repository {
 
     /** Updates the account password (current password required for re-auth). */
     suspend fun changePassword(current: String, next: String): Result<Unit>
+
+    /** Registers this device's FCM token for the signed-in user. */
+    suspend fun registerPushToken(token: String): Result<Unit>
+
+    /** Removes this device's FCM token (sign-out / disabling pushes). */
+    suspend fun unregisterPushToken(token: String): Result<Unit>
 }
 
 /** Single place to pick the production backend. */

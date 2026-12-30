@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.octobot.app.DeeplinkHolder
 import com.octobot.app.MainViewModel
 import com.octobot.app.data.AppState
 import kotlinx.coroutines.launch
@@ -81,6 +82,20 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
             "onboarding" -> if (loggedIn) nav.navigate("main") { popUpTo("onboarding") { inclusive = true } }
             "main" -> if (!loggedIn) nav.navigate("onboarding") { popUpTo("main") { inclusive = true } }
         }
+        if (loggedIn) vm.registerPush(nav.context.applicationContext)
+    }
+
+    // Deep links from notification taps: "main:<tabIndex>".
+    var initialTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(loggedIn) {
+        if (loggedIn) {
+            DeeplinkHolder.pending?.let { dl ->
+                if (dl.startsWith("main:")) {
+                    initialTab = dl.removePrefix("main:").toIntOrNull() ?: 0
+                }
+                DeeplinkHolder.pending = null
+            }
+        }
     }
 
     NavHost(
@@ -92,6 +107,7 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
             MainScreen(
                 vm = vm,
                 state = state,
+                initialTab = initialTab,
                 onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/$peerId") },
                 onOpenSettings = { nav.navigate("settings") },
             )
@@ -117,10 +133,11 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
 fun MainScreen(
     vm: MainViewModel,
     state: AppState,
+    initialTab: Int = 0,
     onOpenChat: (conversationId: String, peerId: String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val pendingCount = remember(state.questions, state.myUser) {

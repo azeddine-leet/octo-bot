@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.octobot.app.data.NewProfile
 import com.octobot.app.data.Message
+import com.octobot.app.data.PushManager
 import com.octobot.app.data.Repositories
 import com.octobot.app.data.Repository
 import com.octobot.app.data.User
@@ -222,6 +223,20 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** Updates the signed-in account's password (server-side re-auth included). */
     suspend fun changePassword(current: String, next: String): Result<Unit> =
         repo.changePassword(current, next)
+
+    /** Registers this device for push (FCM token -> push_tokens). */
+    fun registerPush(context: android.content.Context) = viewModelScope.launch {
+        PushManager.init(context)
+        val pending = PushManager.consumePendingToken(context)
+        val current = PushManager.token()
+        listOfNotNull(pending, current).distinct().forEach { token ->
+            repo.registerPushToken(token)
+        }
+    }
+
+    fun unregisterPush() = viewModelScope.launch {
+        PushManager.token()?.let { repo.unregisterPushToken(it) }
+    }
 
     private fun runAuth(block: suspend () -> Result<Unit>) = viewModelScope.launch {
         busy.value = true

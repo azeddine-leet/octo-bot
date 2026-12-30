@@ -1,5 +1,6 @@
 package com.octobot.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,11 +15,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Repositories.init(applicationContext)
         AppSettings.init(applicationContext)
+        // Deep link from a notification tap (consumed once the app is ready).
+        intent?.getStringExtra("deeplink")?.let { DeeplinkHolder.pending = it }
         enableEdgeToEdge()
         setContent {
             OctoBotTheme {
                 OctoBotApp()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("deeplink")?.let { DeeplinkHolder.pending = it }
     }
 }
