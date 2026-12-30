@@ -45,3 +45,5 @@ gradle.properties.local
 
 # Firebase config — contains client keys; never commit (public repo)
 google-services.json
+project1-20baf-firebase-adminsdk-fbsvc-d060250624.json
+project1-20baf-firebase-adminsdk-fbsvc-d213cb21f9.json
