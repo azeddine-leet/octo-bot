@@ -12,7 +12,7 @@
 
 ## 2. Product shape (founder's vision, v2)
 
-1. **Rooms** — public, interest-based anonymous conversations. An anonymous question starts a public thread anyone can join; comments flow anonymously; rooms are organized by interest tags (books, music, tech, …). The ask becomes a conversation starter, and the public feed becomes a community, not a broadcast.
+1. **Rooms** — public, interest-based anonymous conversations. An anonymous question starts a public thread anyone can join; comments flow anonymously; rooms are organized by interest tags (books, music, tech, …). The ask becomes a conversation starter, and the public feed becomes a community, not a broadcast. Room creators can **cap membership** (exclusive rooms — scarcity makes them feel like clubs).
 2. **Anonymous chats (C2M-style)** — start a DM anonymously; the recipient never learns who you are unless you choose to reveal yourself later. The classic ask → anonymous conversation → optional reveal arc.
 3. **Private named DMs** — the existing chat, kept as the trusted retention core. Make it *perfect*.
 4. **The classic 1:1 ask inbox** — the original loop, unchanged.
@@ -33,7 +33,7 @@ Not building: a standalone AI chatbot. AI serves the product's loops, it is not 
 
 - **Ignition (30 days):** "Ask Me Anything" tour — 30 micro-creators, custom pages + story stickers, top answers posted as cards. Founder is creator zero: *"I built an anonymous Q&A app — ask me anything. I structurally cannot see who asked."*
 - **Market:** international (Android + web). Morocco is the test market — cheap, Android-heavy, WhatsApp-status-native — not the revenue target.
-- **Monetization (post-PMF):** self-expression only — cosmetics, themes, profile upgrades, supporter badge. Never identity, reach, or data.
+- **Monetization (post-PMF):** self-expression and utility only — cosmetics, themes, profile upgrades, supporter badge, and an **AI premium tier**: image generation (room covers, story art, avatar art) and AI write-polish. **AI answer drafting stays FREE** — it feeds the answer-rate metric; we never paywall the loop. Never charge for identity, reach, or data.
 
 ## 5. Build order (next 6–8 weeks)
 
@@ -43,6 +43,7 @@ Not building: a standalone AI chatbot. AI serves the product's loops, it is not 
 4. **Anonymous DM mode** — C2M-style, with optional reveal
 5. **Answer cards** (9:16 shareable images)
 6. **Safety pre-conditions** (before ANY seeding): 17+ positioning, ask-time content filter, report→auto-hide <1h, public safety page, device/IP limits
+7. **AI premium tier** (post-PMF gates): image generation + write-polish; answer drafting stays free
 
 **Deferred:** native iOS, follows, discover (as a separate surface), paid ads, cash referrals.
 
