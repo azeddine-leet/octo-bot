@@ -42,3 +42,6 @@ gradle.properties.local
 # Dumps & logs
 *.hprof
 *.log
+
+# Firebase config — contains client keys; never commit (public repo)
+google-services.json
