@@ -13,7 +13,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
@@ -166,6 +168,10 @@ class SupabaseRepository(context: Context) : Repository {
             val conversationsD = async {
                 runCatching { client.from("my_conversations").select().decodeList<ConversationRow>() }.getOrDefault(emptyList())
             }
+            // Graceful if the rooms tables aren't deployed yet (pre-migration builds).
+            val roomsD = async {
+                runCatching { client.from("rooms_feed").select().decodeList<RoomRow>() }.getOrDefault(emptyList())
+            }
             val profiles = profilesD.await()
             // My answered questions appear in both views; dedupe before merging.
             val questions = (feedD.await() + inboxD.await()).distinctBy { it.id }
@@ -184,6 +190,7 @@ class SupabaseRepository(context: Context) : Repository {
                     .sortedByDescending { it.createdAt },
                 blockedIds = blocks.filter { it.blockerId == uid }.map { it.blockedId },
                 conversations = conversations.map { it.toModel() },
+                rooms = roomsD.await().map { it.toModel() },
             )
         }
     }
@@ -425,6 +432,108 @@ class SupabaseRepository(context: Context) : Repository {
             }
         }
 
+    // --- Rooms ---
+
+    override suspend fun loadRooms(): Result<List<Room>> =
+        try {
+            val rooms = client.from("rooms_feed").select().decodeList<RoomRow>()
+            Result.success(rooms.map { it.toModel() }.sortedByDescending { it.createdAt })
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun createRoom(name: String, description: String, tags: List<String>, memberCap: Int?): Result<String> =
+        try {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to create a room")
+            // Client-generated id so we can navigate straight to the new room.
+            val id = java.util.UUID.randomUUID().toString()
+            client.from("rooms").insert(
+                NewRoomRow(
+                    id = id,
+                    creatorId = uid,
+                    name = name.trim(),
+                    description = description.trim(),
+                    tags = tags,
+                    memberCap = memberCap,
+                ),
+            )
+            refresh()
+            Result.success(id)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun joinRoom(roomId: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to join rooms")
+            client.from("room_members").insert(
+                NewRoomMemberRow(roomId = roomId, userId = uid),
+            )
+            refresh()
+        }
+
+    override suspend fun leaveRoom(roomId: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to leave rooms")
+            client.from("room_members").delete {
+                filter {
+                    eq("room_id", roomId)
+                    eq("user_id", uid)
+                }
+            }
+            refresh()
+        }
+
+    override suspend fun loadRoomPosts(roomId: String): Result<List<RoomPost>> =
+        try {
+            val posts = client.from("room_posts_view").select {
+                filter { eq("room_id", roomId) }
+                order("created_at", Order.DESCENDING)
+            }.decodeList<RoomPostRow>()
+            Result.success(posts.map { it.toModel() })
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun createRoomPost(roomId: String, text: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to post")
+            client.from("room_posts").insert(
+                NewRoomPostRow(roomId = roomId, authorId = uid, text = text),
+            )
+        }
+
+    override suspend fun loadRoomComments(postId: String): Result<List<RoomComment>> =
+        try {
+            val comments = client.from("room_comments_view").select {
+                filter { eq("post_id", postId) }
+                order("created_at", Order.ASCENDING)
+            }.decodeList<RoomCommentRow>()
+            Result.success(comments.map { it.toModel() })
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
+        }
+
+    override suspend fun createRoomComment(postId: String, text: String): Result<Unit> =
+        repo {
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("Sign in to comment")
+            client.from("room_comments").insert(
+                NewRoomCommentRow(postId = postId, authorId = uid, text = text),
+            )
+        }
+
+    override suspend fun deleteRoomPost(postId: String): Result<Unit> =
+        repo {
+            // Definer RPC: table DELETE needs SELECT for the RLS check, which
+            // stays revoked — the author/host decision happens server-side.
+            client.postgrest.rpc("delete_room_post", mapOf<String, Any>("post_id" to postId))
+        }
+
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
         repo {
             client.from("questions").insert(NewQuestionRow(toUserId = toUserId, text = text))
@@ -605,6 +714,105 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("content_id") val contentId: String,
         @SerialName("content_text") val contentText: String,
         val reason: String,
+    )
+
+    @Serializable
+    private data class RoomRow(
+        val id: String,
+        val name: String,
+        val description: String = "",
+        val tags: List<String> = emptyList(),
+        @SerialName("member_cap") val memberCap: Int? = null,
+        @SerialName("created_at") val createdAt: String,
+        @SerialName("creator_username") val creatorUsername: String,
+        @SerialName("creator_display_name") val creatorDisplayName: String,
+        @SerialName("creator_emoji") val creatorEmoji: String,
+        @SerialName("creator_color_hex") val creatorColorHex: String,
+        @SerialName("member_count") val memberCount: Int = 0,
+        @SerialName("i_am_member") val iAmMember: Boolean = false,
+    ) {
+        fun toModel() = Room(
+            id = id,
+            name = name,
+            description = description,
+            tags = tags,
+            memberCap = memberCap,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            creatorUsername = creatorUsername,
+            creatorDisplayName = creatorDisplayName,
+            creatorEmoji = creatorEmoji,
+            creatorColorHex = creatorColorHex,
+            memberCount = memberCount,
+            iAmMember = iAmMember,
+        )
+    }
+
+    @Serializable
+    private data class NewRoomRow(
+        val id: String,
+        @SerialName("creator_id") val creatorId: String,
+        val name: String,
+        val description: String,
+        val tags: List<String> = emptyList(),
+        @SerialName("member_cap") val memberCap: Int? = null,
+    )
+
+    @Serializable
+    private data class NewRoomMemberRow(
+        @SerialName("room_id") val roomId: String,
+        @SerialName("user_id") val userId: String,
+    )
+
+    @Serializable
+    private data class RoomPostRow(
+        val id: String,
+        @SerialName("room_id") val roomId: String,
+        val text: String,
+        @SerialName("created_at") val createdAt: String,
+        @SerialName("comment_count") val commentCount: Int = 0,
+        @SerialName("i_am_author") val iAmAuthor: Boolean = false,
+        @SerialName("i_am_host") val iAmHost: Boolean = false,
+    ) {
+        fun toModel() = RoomPost(
+            id = id,
+            roomId = roomId,
+            text = text,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            commentCount = commentCount,
+            iAmAuthor = iAmAuthor,
+            iAmHost = iAmHost,
+        )
+    }
+
+    @Serializable
+    private data class NewRoomPostRow(
+        @SerialName("room_id") val roomId: String,
+        @SerialName("author_id") val authorId: String,
+        val text: String,
+    )
+
+    @Serializable
+    private data class RoomCommentRow(
+        val id: String,
+        @SerialName("post_id") val postId: String,
+        val text: String,
+        @SerialName("created_at") val createdAt: String,
+        @SerialName("i_am_author") val iAmAuthor: Boolean = false,
+    ) {
+        fun toModel() = RoomComment(
+            id = id,
+            postId = postId,
+            text = text,
+            createdAt = Instant.parse(createdAt).toEpochMilli(),
+            iAmAuthor = iAmAuthor,
+        )
+    }
+
+    @Serializable
+    private data class NewRoomCommentRow(
+        @SerialName("post_id") val postId: String,
+        @SerialName("author_id") val authorId: String,
+        val text: String,
     )
 
     @Serializable

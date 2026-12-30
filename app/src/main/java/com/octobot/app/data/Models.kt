@@ -93,6 +93,48 @@ fun mediaPublicUrl(path: String): String =
 fun askPageUrl(username: String): String =
     "${com.octobot.app.BuildConfig.SUPABASE_URL}/functions/v1/ask-page?u=$username"
 
+/**
+ * A public interest club. The host is visible on the header; all content
+ * inside is anonymous (author ids never reach the app).
+ */
+data class Room(
+    val id: String,
+    val name: String,
+    val description: String,
+    val tags: List<String> = emptyList(),
+    /** null = open room; otherwise the membership ceiling. */
+    val memberCap: Int? = null,
+    val createdAt: Long,
+    val creatorUsername: String,
+    val creatorDisplayName: String,
+    val creatorEmoji: String,
+    val creatorColorHex: String,
+    val memberCount: Int = 0,
+    val iAmMember: Boolean = false,
+)
+
+/** A post inside a room — an anonymous ask to the club. */
+data class RoomPost(
+    val id: String,
+    val roomId: String,
+    val text: String,
+    val createdAt: Long,
+    val commentCount: Int = 0,
+    /** Authorship leaks only to the author themself (server-computed). */
+    val iAmAuthor: Boolean = false,
+    /** True when the current user hosts this room (moderation rights). */
+    val iAmHost: Boolean = false,
+)
+
+/** A comment on a room post. Anonymous, same contract. */
+data class RoomComment(
+    val id: String,
+    val postId: String,
+    val text: String,
+    val createdAt: Long,
+    val iAmAuthor: Boolean = false,
+)
+
 data class AppState(
     val myUser: User?,
     val users: List<User>,
@@ -104,6 +146,12 @@ data class AppState(
     val conversations: List<Conversation> = emptyList(),
     /** All DM messages across my conversations (offline demo backend only). */
     val messages: List<Message> = emptyList(),
+    /** All rooms (public clubs). */
+    val rooms: List<Room> = emptyList(),
+    /** Posts of the room currently being viewed. */
+    val roomPosts: List<RoomPost> = emptyList(),
+    /** Comments of posts currently expanded. */
+    val roomComments: List<RoomComment> = emptyList(),
 )
 
 /** Everything needed to create a profile at sign-up. Email/password live only in Supabase Auth. */

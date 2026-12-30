@@ -74,20 +74,34 @@ fun UserAvatar(user: User, size: Dp) {
 
 /** Small rounded interest-tag chip; pass [onRemove] to make it dismissible (shows a ×). */
 @Composable
-fun TagChip(tag: String, modifier: Modifier = Modifier, onRemove: (() -> Unit)? = null) {
+fun TagChip(
+    tag: String,
+    modifier: Modifier = Modifier,
+    onRemove: (() -> Unit)? = null,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
         shape = RoundedCornerShape(50),
-        modifier = modifier,
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Row(
             Modifier.padding(start = 10.dp, end = if (onRemove != null) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(
+                tag,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             if (onRemove != null) {
                 IconButton(onClick = onRemove, modifier = Modifier.size(20.dp)) {
-                    Text("×", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        "×",
+                        fontSize = 13.sp,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                 }
             }
         }

@@ -27,7 +27,11 @@ class LocalRepository(context: Context) : Repository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _state = MutableStateFlow(
-        (prefs.getString(KEY_DB, null)?.let(::fromJson)) ?: AppState(null, seedUsers(), seedQuestions(), seedStories(), emptyList(), seedConversations()),
+        (prefs.getString(KEY_DB, null)?.let(::fromJson))
+            ?: AppState(
+                null, seedUsers(), seedQuestions(), seedStories(), emptyList(), seedConversations(),
+                rooms = seedRooms(), roomPosts = seedRoomPosts(), roomComments = seedRoomComments(),
+            ),
     )
     override val state: StateFlow<AppState> = _state
 
@@ -320,6 +324,7 @@ class LocalRepository(context: Context) : Repository {
         val blocked = JSONArray().apply { s.blockedIds.forEach { put(it) } }
         val conversations = JSONArray().apply { s.conversations.forEach { put(conversationToJson(it)) } }
         val messages = JSONArray().apply { s.messages.forEach { put(messageToJson(it)) } }
+        val rooms = JSONArray().apply { s.rooms.forEach { put(roomToJson(it)) } }
         return JSONObject()
             .put("users", users)
             .put("questions", questions)
@@ -327,6 +332,7 @@ class LocalRepository(context: Context) : Repository {
             .put("blocked", blocked)
             .put("conversations", conversations)
             .put("messages", messages)
+            .put("rooms", rooms)
             .toString()
     }
 
@@ -369,6 +375,20 @@ class LocalRepository(context: Context) : Repository {
         .put("revealed", c.revealed)
         .put("initiator", c.iAmInitiator)
 
+    private fun roomToJson(r: Room) = JSONObject()
+        .put("id", r.id)
+        .put("name", r.name)
+        .put("description", r.description)
+        .put("tags", JSONArray(r.tags))
+        .put("cap", r.memberCap ?: JSONObject.NULL)
+        .put("createdAt", r.createdAt)
+        .put("creatorUsername", r.creatorUsername)
+        .put("creatorDisplayName", r.creatorDisplayName)
+        .put("creatorEmoji", r.creatorEmoji)
+        .put("creatorColor", r.creatorColorHex)
+        .put("members", r.memberCount)
+        .put("iAmMember", r.iAmMember)
+
     private fun messageToJson(m: Message) = JSONObject()
         .put("id", m.id)
         .put("conv", m.conversationId)
@@ -400,9 +420,29 @@ class LocalRepository(context: Context) : Repository {
             }
         } ?: emptyList()
         val messages = j.optJSONArray("messages")?.let { arr -> (0 until arr.length()).map { messageFromJson(arr.getJSONObject(it)) } } ?: emptyList()
+        val rooms = j.optJSONArray("rooms")?.let { arr -> (0 until arr.length()).map { roomFromJson(arr.getJSONObject(it)) } } ?: seedRooms()
         val cutoff = System.currentTimeMillis() - STORY_TTL_MS
-        return AppState(users.firstOrNull { it.id == "u_me" }, users, questions, stories.filter { it.createdAt > cutoff }, blockedIds, conversations, messages)
+        return AppState(
+            users.firstOrNull { it.id == "u_me" }, users, questions,
+            stories.filter { it.createdAt > cutoff }, blockedIds, conversations, messages,
+            rooms = rooms, roomPosts = seedRoomPosts(), roomComments = seedRoomComments(),
+        )
     }
+
+    private fun roomFromJson(j: JSONObject) = Room(
+        id = j.optString("id"),
+        name = j.optString("name"),
+        description = j.optString("description"),
+        tags = j.optJSONArray("tags")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } } ?: emptyList(),
+        memberCap = if (j.isNull("cap")) null else j.optInt("cap"),
+        createdAt = j.optLong("createdAt"),
+        creatorUsername = j.optString("creatorUsername"),
+        creatorDisplayName = j.optString("creatorDisplayName"),
+        creatorEmoji = j.optString("creatorEmoji"),
+        creatorColorHex = j.optString("creatorColor"),
+        memberCount = j.optInt("members"),
+        iAmMember = j.optBoolean("iAmMember", false),
+    )
 
     private fun userFromJson(j: JSONObject) = User(
         id = j.optString("id"),
@@ -488,6 +528,121 @@ class LocalRepository(context: Context) : Repository {
                 unread = 1,
             ),
         )
+    }
+
+    // ---- rooms (offline demo) ----
+
+    private fun seedRooms(): List<Room> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            Room(
+                id = "room_books", name = "Midnight Book Club", description = "What are you reading at 2 AM? Spoiler-free thoughts, hot takes and shelf confessions.",
+                tags = listOf("books", "writing"), memberCap = 50, createdAt = now - 7 * 86_400_000L,
+                creatorUsername = "zara", creatorDisplayName = "Zara Moon", creatorEmoji = "🌙", creatorColorHex = "#6A4DF4",
+                memberCount = 42,
+            ),
+            Room(
+                id = "room_music", name = "Lo-fi & Late Nights", description = "The room where the playlist never ends. Drop your 2 AM tracks.",
+                tags = listOf("lo-fi", "music"), memberCap = null, createdAt = now - 3 * 86_400_000L,
+                creatorUsername = "pixel", creatorDisplayName = "Pixel Wu", creatorEmoji = "🐼", creatorColorHex = "#00A896",
+                memberCount = 128,
+            ),
+        )
+    }
+
+    private fun seedRoomPosts(): List<RoomPost> {
+        val now = System.currentTimeMillis()
+        val h = 3_600_000L
+        return listOf(
+            RoomPost("rp_1", "room_books", "Unpopular opinion: annotated books are better than pristine ones. Fight me.", now - 5 * h, 3, iAmHost = false),
+            RoomPost("rp_2", "room_books", "I need a book that feels like a warm blanket. Suggestions?", now - 2 * h, 5),
+            RoomPost("rp_3", "room_music", "What's the one track that instantly puts you in flow state?", now - 4 * h, 7),
+            RoomPost("rp_4", "room_music", "Building a rainy-day playlist — send me your saddest lo-fi. 🌧️", now - h, 2),
+        )
+    }
+
+    private fun seedRoomComments(): List<RoomComment> {
+        val now = System.currentTimeMillis()
+        val h = 3_600_000L
+        return listOf(
+            RoomComment(newId(), "rp_1", "Annotating is a love language. 📚", now - 4 * h),
+            RoomComment(newId(), "rp_1", "Pristine books are for museums, not people.", now - 3 * h),
+            RoomComment(newId(), "rp_1", "Me annotating: *writes 'wow' next to everything*", now - 2 * h),
+            RoomComment(newId(), "rp_2", "The House in the Cerulean Sea. Trust me.", now - h),
+            RoomComment(newId(), "rp_3", "Nujabes — Feather. Never misses.", now - 3 * h),
+            RoomComment(newId(), "rp_4", "Anything by Idealism, honestly.", now - 30 * 60_000L),
+        )
+    }
+
+    override suspend fun loadRooms(): Result<List<Room>> = withContext(Dispatchers.IO) {
+        Result.success(_state.value.rooms)
+    }
+
+    override suspend fun createRoom(name: String, description: String, tags: List<String>, memberCap: Int?): Result<String> =
+        withContext(Dispatchers.IO) {
+            val me = _state.value.myUser
+                ?: return@withContext Result.failure(IllegalStateException("Sign in to create a room"))
+            val room = Room(
+                id = newId(), name = name, description = description, tags = tags, memberCap = memberCap,
+                createdAt = System.currentTimeMillis(),
+                creatorUsername = me.username, creatorDisplayName = me.displayName,
+                creatorEmoji = me.emoji, creatorColorHex = me.colorHex,
+                memberCount = 1, iAmMember = true,
+            )
+            update { it.copy(rooms = listOf(room) + it.rooms) }
+            Result.success(room.id)
+        }
+
+    override suspend fun joinRoom(roomId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        update { s ->
+            s.copy(rooms = s.rooms.map {
+                if (it.id == roomId && !it.iAmMember) it.copy(iAmMember = true, memberCount = it.memberCount + 1) else it
+            })
+        }
+        Result.success(Unit)
+    }
+
+    override suspend fun leaveRoom(roomId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        update { s ->
+            s.copy(rooms = s.rooms.map {
+                if (it.id == roomId && it.iAmMember) it.copy(iAmMember = false, memberCount = (it.memberCount - 1).coerceAtLeast(0)) else it
+            })
+        }
+        Result.success(Unit)
+    }
+
+    override suspend fun loadRoomPosts(roomId: String): Result<List<RoomPost>> = withContext(Dispatchers.IO) {
+        Result.success(_state.value.roomPosts.filter { it.roomId == roomId }.sortedByDescending { it.createdAt })
+    }
+
+    override suspend fun createRoomPost(roomId: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
+        update { s -> s.copy(roomPosts = s.roomPosts + RoomPost(newId(), roomId, text, System.currentTimeMillis(), 0, iAmAuthor = true)) }
+        Result.success(Unit)
+    }
+
+    override suspend fun loadRoomComments(postId: String): Result<List<RoomComment>> = withContext(Dispatchers.IO) {
+        Result.success(_state.value.roomComments.filter { it.postId == postId }.sortedBy { it.createdAt })
+    }
+
+    override suspend fun createRoomComment(postId: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
+        update { s ->
+            val post = s.roomPosts.firstOrNull { it.id == postId }
+            s.copy(
+                roomComments = s.roomComments + RoomComment(newId(), postId, text, System.currentTimeMillis(), iAmAuthor = true),
+                roomPosts = s.roomPosts.map { if (it.id == postId) it.copy(commentCount = it.commentCount + 1) else it },
+            )
+        }
+        Result.success(Unit)
+    }
+
+    override suspend fun deleteRoomPost(postId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        update { s ->
+            s.copy(
+                roomPosts = s.roomPosts.filterNot { it.id == postId },
+                roomComments = s.roomComments.filterNot { it.postId == postId },
+            )
+        }
+        Result.success(Unit)
     }
 
     private companion object {

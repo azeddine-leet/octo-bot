@@ -20,5 +20,19 @@ select json_build_object(
     exists (select 1 from pg_policies
             where schemaname = 'public' and tablename = 'blocks'
               and policyname = 'blocks_select' and cmd = 'SELECT'
-              and qual <> '(blocker_id = auth.uid())')
+              and qual <> '(blocker_id = auth.uid())'),
+  -- Rooms: author ids are write-only, same contract as asker_id.
+  'room_posts_author_selectable',
+    has_column_privilege('authenticated', 'public.room_posts', 'author_id', 'SELECT'),
+  'room_comments_author_selectable',
+    has_column_privilege('authenticated', 'public.room_comments', 'author_id', 'SELECT'),
+  'room_posts_table_select',
+    has_table_privilege('authenticated', 'public.room_posts', 'SELECT'),
+  'room_comments_table_select',
+    has_table_privilege('authenticated', 'public.room_comments', 'SELECT'),
+  'room_views_leak_author',
+    exists (select 1 from information_schema.columns
+            where table_schema = 'public'
+              and table_name in ('room_posts_view', 'room_comments_view')
+              and column_name = 'author_id')
 ) as result;

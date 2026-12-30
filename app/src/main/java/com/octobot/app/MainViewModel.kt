@@ -8,6 +8,8 @@ import com.octobot.app.data.Message
 import com.octobot.app.data.PushManager
 import com.octobot.app.data.Repositories
 import com.octobot.app.data.Repository
+import com.octobot.app.data.RoomComment
+import com.octobot.app.data.RoomPost
 import com.octobot.app.data.User
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -255,5 +257,75 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         error.value = null
         block().onFailure { error.value = it.message }
         busy.value = false
+    }
+
+    // --- Rooms ---
+
+    /** Id of the room currently open in the Room screen. */
+    val currentRoomId = MutableStateFlow<String?>(null)
+
+    /** Posts of the currently open room, newest first. */
+    val roomPosts = MutableStateFlow<List<RoomPost>>(emptyList())
+
+    /** Comments loaded for expanded posts. */
+    val roomComments = MutableStateFlow<List<RoomComment>>(emptyList())
+
+    /** Opens a room: loads its posts. */
+    fun openRoom(roomId: String) = viewModelScope.launch {
+        currentRoomId.value = roomId
+        roomPosts.value = emptyList()
+        roomComments.value = emptyList()
+        repo.loadRoomPosts(roomId)
+            .onSuccess { roomPosts.value = it }
+            .onFailure { error.value = it.message }
+    }
+
+    fun closeRoom() {
+        currentRoomId.value = null
+        roomPosts.value = emptyList()
+        roomComments.value = emptyList()
+    }
+
+    /** Creates a room and returns its id (navigate straight into it). */
+    suspend fun createRoom(name: String, description: String, tags: List<String>, memberCap: Int?): String? {
+        val res = repo.createRoom(name, description, tags, memberCap)
+        res.onFailure { error.value = it.message }
+        return res.getOrNull()
+    }
+
+    fun joinRoom(roomId: String) = viewModelScope.launch {
+        repo.joinRoom(roomId).onFailure { error.value = it.message }
+    }
+
+    fun leaveRoom(roomId: String) = viewModelScope.launch {
+        repo.leaveRoom(roomId).onFailure { error.value = it.message }
+    }
+
+    fun createRoomPost(roomId: String, text: String) = viewModelScope.launch {
+        repo.createRoomPost(roomId, text).onFailure { error.value = it.message }
+        repo.loadRoomPosts(roomId).onSuccess { roomPosts.value = it }
+    }
+
+    /** Loads (or merges) comments for one post. */
+    fun loadRoomComments(postId: String) = viewModelScope.launch {
+        repo.loadRoomComments(postId).onSuccess { page ->
+            val others = roomComments.value.filter { it.postId != postId }
+            roomComments.value = (others + page).distinctBy { it.id }
+        }
+    }
+
+    fun createRoomComment(postId: String, text: String) = viewModelScope.launch {
+        repo.createRoomComment(postId, text).onFailure { error.value = it.message }
+        repo.loadRoomComments(postId).onSuccess { page ->
+            val others = roomComments.value.filter { it.postId != postId }
+            roomComments.value = (others + page).distinctBy { it.id }
+        }
+    }
+
+    /** Deletes a post (author or host). */
+    fun deleteRoomPost(roomId: String, postId: String) = viewModelScope.launch {
+        repo.deleteRoomPost(postId).onFailure { error.value = it.message }
+        repo.loadRoomPosts(roomId).onSuccess { roomPosts.value = it }
+        roomComments.value = roomComments.value.filter { it.postId != postId }
     }
 }

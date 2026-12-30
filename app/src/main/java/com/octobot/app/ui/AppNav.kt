@@ -110,10 +110,27 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
                 initialTab = initialTab,
                 onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/${peerId ?: "none"}") },
                 onOpenSettings = { nav.navigate("settings") },
+                onOpenRooms = { nav.navigate("rooms") },
+                onOpenRoom = { id -> nav.navigate("room/$id") },
             )
         }
         composable("settings") {
             SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
+        }
+        composable("rooms") {
+            RoomsScreen(
+                vm = vm,
+                onBack = { nav.popBackStack() },
+                onOpenRoom = { id -> nav.navigate("room/$id") },
+            )
+        }
+        composable("room/{roomId}") { entry ->
+            val roomId = entry.arguments?.getString("roomId") ?: return@composable
+            RoomScreen(
+                roomId = roomId,
+                vm = vm,
+                onBack = { nav.popBackStack() },
+            )
         }
         composable("chat/{cid}/{peerId}") { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
@@ -136,6 +153,8 @@ fun MainScreen(
     initialTab: Int = 0,
     onOpenChat: (conversationId: String, peerId: String?) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenRooms: () -> Unit,
+    onOpenRoom: (roomId: String) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -204,6 +223,8 @@ fun MainScreen(
                     snackbarHostState = snackbarHostState,
                     scope = scope,
                     onOpenChat = onOpenChat,
+                    onOpenRooms = onOpenRooms,
+                    onOpenRoom = onOpenRoom,
                 )
                 1 -> AskScreen(
                     state = state,

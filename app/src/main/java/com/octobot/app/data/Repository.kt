@@ -86,6 +86,32 @@ interface Repository {
 
     /** Removes this device's FCM token (sign-out / disabling pushes). */
     suspend fun unregisterPushToken(token: String): Result<Unit>
+
+    // --- Rooms (public interest clubs) ---
+
+    /** Lists all rooms (open read — anyone can browse clubs). */
+    suspend fun loadRooms(): Result<List<Room>>
+
+    /** Creates a room and returns its id. The creator becomes the first member. */
+    suspend fun createRoom(name: String, description: String, tags: List<String>, memberCap: Int?): Result<String>
+
+    suspend fun joinRoom(roomId: String): Result<Unit>
+    suspend fun leaveRoom(roomId: String): Result<Unit>
+
+    /** Posts of one room, newest first. Authors are anonymous. */
+    suspend fun loadRoomPosts(roomId: String): Result<List<RoomPost>>
+
+    /** Posts an anonymous ask to the room. */
+    suspend fun createRoomPost(roomId: String, text: String): Result<Unit>
+
+    /** Comments on one post, oldest first. */
+    suspend fun loadRoomComments(postId: String): Result<List<RoomComment>>
+
+    /** Comments on a post (anonymous). */
+    suspend fun createRoomComment(postId: String, text: String): Result<Unit>
+
+    /** Deletes a post (author or room host only, enforced server-side). */
+    suspend fun deleteRoomPost(postId: String): Result<Unit>
 }
 
 /** Single place to pick the production backend. */
