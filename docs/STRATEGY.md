@@ -51,7 +51,7 @@ Not building: a standalone AI chatbot. AI serves the product's loops, it is not 
 - **Market:** international (Android + web). Morocco is the test market — cheap, Android-heavy, WhatsApp-status-native — not the revenue target.
 - **Monetization (post-PMF):** self-expression and utility only — cosmetics, themes, profile upgrades, supporter badge, and an **AI premium tier**: image generation (room covers, story art, avatar art) and AI write-polish. **AI answer drafting stays FREE** — it feeds the answer-rate metric; we never paywall the loop. Never charge for identity, reach, or data.
 
-## 5. Build order (next 6–8 weeks)
+## 7. Build order (next 6–8 weeks)
 
 1. **Public ask web page** (`octobot.me/u/you`) — the loop's missing half; covers iOS friends pre-native-iOS
 2. **Push notifications + deep links** — "your question got answered" is the reward loop
