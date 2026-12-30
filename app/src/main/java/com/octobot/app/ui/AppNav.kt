@@ -8,12 +8,14 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -91,7 +93,11 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
                 vm = vm,
                 state = state,
                 onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/$peerId") },
+                onOpenSettings = { nav.navigate("settings") },
             )
+        }
+        composable("settings") {
+            SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
         }
         composable("chat/{cid}/{peerId}") { entry ->
             val cid = entry.arguments?.getString("cid") ?: return@composable
@@ -112,6 +118,7 @@ fun MainScreen(
     vm: MainViewModel,
     state: AppState,
     onOpenChat: (conversationId: String, peerId: String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -140,7 +147,16 @@ fun MainScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            CenterAlignedTopAppBar(title = { Text("OctoBot", style = MaterialTheme.typography.titleLarge) })
+            CenterAlignedTopAppBar(
+                title = { Text("OctoBot", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    if (tab == 4) {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
+                    }
+                },
+            )
         },
         bottomBar = {
             NavigationBar {

@@ -219,6 +219,10 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         return res.getOrNull()
     }
 
+    /** Updates the signed-in account's password (server-side re-auth included). */
+    suspend fun changePassword(current: String, next: String): Result<Unit> =
+        repo.changePassword(current, next)
+
     private fun runAuth(block: suspend () -> Result<Unit>) = viewModelScope.launch {
         busy.value = true
         error.value = null

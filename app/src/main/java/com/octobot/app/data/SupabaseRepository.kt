@@ -375,6 +375,14 @@ class SupabaseRepository(context: Context) : Repository {
             }
         }
 
+    override suspend fun changePassword(current: String, next: String): Result<Unit> =
+        repo {
+            auth.updateUser {
+                currentPassword = current
+                password = next
+            }
+        }
+
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
         repo {
             client.from("questions").insert(NewQuestionRow(toUserId = toUserId, text = text))
@@ -481,6 +489,8 @@ class SupabaseRepository(context: Context) : Repository {
                 "That email is already registered"
             m.contains("new row violates row-level security", true) ->
                 "Not allowed — you can only do this with your own account"
+            m.contains("auth session missing", true) || m.contains("reauthentication", true) ->
+                "Please sign out and back in, then try changing your password again"
             else -> m.ifBlank { "Something went wrong — try again" }
         }
     }

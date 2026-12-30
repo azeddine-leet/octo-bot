@@ -242,6 +242,9 @@ class LocalRepository(context: Context) : Repository {
     override suspend fun uploadMedia(conversationId: String, bytes: ByteArray, extension: String): Result<String> =
         Result.failure(IllegalStateException("Media isn't available in offline demo mode"))
 
+    override suspend fun changePassword(current: String, next: String): Result<Unit> =
+        Result.failure(IllegalStateException("Offline demo mode has no passwords"))
+
     override suspend fun markConversationRead(conversationId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             update { it.copy(conversations = it.conversations.map { c -> if (c.id == conversationId) c.copy(unread = 0) else c }) }

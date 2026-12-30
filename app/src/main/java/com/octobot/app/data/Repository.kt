@@ -74,6 +74,9 @@ interface Repository {
 
     /** Moves my read cursor to now — clears the unread badge for this thread. */
     suspend fun markConversationRead(conversationId: String): Result<Unit>
+
+    /** Updates the account password (current password required for re-auth). */
+    suspend fun changePassword(current: String, next: String): Result<Unit>
 }
 
 /** Single place to pick the production backend. */
