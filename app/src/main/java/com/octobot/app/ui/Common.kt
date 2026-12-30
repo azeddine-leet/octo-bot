@@ -116,6 +116,7 @@ fun QuestionCard(
     onOpenChat: ((conversationId: String, peerId: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
     var reportingStory by remember { mutableStateOf<com.octobot.app.data.Story?>(null) }
     var reportingQuestion by remember { mutableStateOf(false) }
@@ -170,6 +171,22 @@ fun QuestionCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (showAuthor) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Share",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            val target = answerer
+                            if (target != null) {
+                                scope?.launch {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        AnswerCard.share(context, q, target)
+                                    }
+                                }
+                            }
+                        },
+                    )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "Report",
