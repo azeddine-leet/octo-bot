@@ -293,7 +293,7 @@ class SupabaseRepository(context: Context) : Repository {
             // threads — they never merge into the named conversation.
             val id = client.postgrest.rpc(
                 "get_or_create_conversation",
-                mapOf<String, Any>("peer" to peerId, "want_anon" to anonymous),
+                GetOrCreateConversationParams(peer = peerId, wantAnon = anonymous),
             ).decodeAs<String>()
             Result.success(id)
         } catch (e: Exception) {
@@ -538,7 +538,7 @@ class SupabaseRepository(context: Context) : Repository {
         repo {
             // Definer RPC: table DELETE needs SELECT for the RLS check, which
             // stays revoked — the author/host decision happens server-side.
-            client.postgrest.rpc("delete_room_post", mapOf<String, Any>("post_id" to postId))
+            client.postgrest.rpc("delete_room_post", DeleteRoomPostParams(postId = postId))
         }
 
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
@@ -820,6 +820,17 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("post_id") val postId: String,
         @SerialName("author_id") val authorId: String,
         val text: String,
+    )
+
+    @Serializable
+    private data class GetOrCreateConversationParams(
+        val peer: String,
+        @SerialName("want_anon") val wantAnon: Boolean,
+    )
+
+    @Serializable
+    private data class DeleteRoomPostParams(
+        @SerialName("post_id") val postId: String,
     )
 
     @Serializable
