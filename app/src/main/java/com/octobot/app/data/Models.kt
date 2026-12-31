@@ -113,6 +113,8 @@ data class Room(
     val creatorColorHex: String,
     val memberCount: Int = 0,
     val iAmMember: Boolean = false,
+    /** The host is a labeled bot (AI-hosted club, e.g. OctoBot's starter rooms). */
+    val creatorIsBot: Boolean = false,
 )
 
 /** A post inside a room — an anonymous ask to the club. */
@@ -126,6 +128,8 @@ data class RoomPost(
     val iAmAuthor: Boolean = false,
     /** True when the current user hosts this room (moderation rights). */
     val iAmHost: Boolean = false,
+    /** Labeled bot content (the host's daily prompts). */
+    val isBot: Boolean = false,
 )
 
 /** A comment on a room post. Anonymous, same contract. */

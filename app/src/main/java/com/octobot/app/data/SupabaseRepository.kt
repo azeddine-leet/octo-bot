@@ -737,6 +737,7 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("creator_color_hex") val creatorColorHex: String,
         @SerialName("member_count") val memberCount: Int = 0,
         @SerialName("i_am_member") val iAmMember: Boolean = false,
+        @SerialName("creator_is_bot") val creatorIsBot: Boolean = false,
     ) {
         fun toModel() = Room(
             id = id,
@@ -751,6 +752,7 @@ class SupabaseRepository(context: Context) : Repository {
             creatorColorHex = creatorColorHex,
             memberCount = memberCount,
             iAmMember = iAmMember,
+            creatorIsBot = creatorIsBot,
         )
     }
 
@@ -779,6 +781,7 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("comment_count") val commentCount: Int = 0,
         @SerialName("i_am_author") val iAmAuthor: Boolean = false,
         @SerialName("i_am_host") val iAmHost: Boolean = false,
+        @SerialName("is_bot") val isBot: Boolean = false,
     ) {
         fun toModel() = RoomPost(
             id = id,
@@ -788,6 +791,7 @@ class SupabaseRepository(context: Context) : Repository {
             commentCount = commentCount,
             iAmAuthor = iAmAuthor,
             iAmHost = iAmHost,
+            isBot = isBot,
         )
     }
 

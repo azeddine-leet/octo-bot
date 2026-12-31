@@ -107,7 +107,10 @@ fun RoomCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "hosted by @${room.creatorUsername} · ${room.memberCount}${room.memberCap?.let { "/$it" } ?: ""} members",
+                        if (room.creatorIsBot)
+                            "🤖 AI-hosted · ${room.memberCount}${room.memberCap?.let { "/$it" } ?: ""} members"
+                        else
+                            "hosted by @${room.creatorUsername} · ${room.memberCount}${room.memberCap?.let { "/$it" } ?: ""} members",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -438,12 +441,13 @@ private fun RoomPostCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🤫", fontSize = 14.sp)
+                        Text(if (post.isBot) "🤖" else "🤫", fontSize = 14.sp)
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "Anonymous · ${timeAgo(post.createdAt)}",
+                            if (post.isBot) "OctoBot host · ${timeAgo(post.createdAt)}" else "Anonymous · ${timeAgo(post.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (post.isBot) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.height(6.dp))
