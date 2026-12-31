@@ -248,7 +248,9 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         val current = PushManager.token()
         pushStatus.value = pushStatusOf(configured, current)
         listOfNotNull(pending, current).distinct().forEach { token ->
-            repo.registerPushToken(token)
+            repo.registerPushToken(token).onFailure {
+                pushStatus.value = "Token OK but registration failed: ${it.message}"
+            }
         }
     }
 
@@ -258,12 +260,16 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         val configured = PushManager.init(context)
         val token = PushManager.token()
         pushStatus.value = pushStatusOf(configured, token)
-        token?.let { repo.registerPushToken(it) }
+        token?.let { t ->
+            repo.registerPushToken(t).onFailure {
+                pushStatus.value = "Token OK but registration failed: ${it.message}"
+            }
+        }
     }
 
     private fun pushStatusOf(configured: Boolean, token: String?): String = when {
         !configured -> "Firebase not configured in this build"
-        token != null -> "Push OK — token ${token.take(10)}… registered"
+        token != null -> "Push OK — token ${token.take(10)}…"
         else -> "No FCM token — ${PushManager.lastError ?: "Google Play services missing or Google unreachable"}"
     }
 

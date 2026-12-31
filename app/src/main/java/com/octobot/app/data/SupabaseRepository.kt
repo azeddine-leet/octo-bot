@@ -421,7 +421,8 @@ class SupabaseRepository(context: Context) : Repository {
 
     override suspend fun registerPushToken(token: String): Result<Unit> =
         repo {
-            val uid = auth.currentSessionOrNull()?.user?.id ?: return@repo
+            val uid = auth.currentSessionOrNull()?.user?.id
+                ?: throw IllegalStateException("No active session — sign in first")
             client.from("push_tokens").upsert(PushTokenRow(userId = uid, fcmToken = token))
         }
 
