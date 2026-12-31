@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,11 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -318,9 +322,24 @@ fun RoomScreen(
                 },
                 actions = {
                     room?.let { r ->
-                        when {
-                            !r.iAmMember -> TextButton(onClick = { vm.joinRoom(r.id) }) { Text("Join") }
-                            else -> TextButton(onClick = { vm.leaveRoom(r.id) }) { Text("Leave") }
+                        if (!r.iAmMember) {
+                            TextButton(onClick = { vm.joinRoom(r.id) }) { Text("Join") }
+                        } else {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Room actions")
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Leave room", color = MaterialTheme.colorScheme.error) },
+                                        onClick = {
+                                            menuOpen = false
+                                            vm.leaveRoom(r.id)
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -665,7 +684,13 @@ private fun RoomComposer(
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var asSelf by rememberSaveable { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        // Clear the system gesture/navigation bar so the input never collides
+        // with the phone's home bar.
+        modifier = Modifier.navigationBarsPadding(),
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
