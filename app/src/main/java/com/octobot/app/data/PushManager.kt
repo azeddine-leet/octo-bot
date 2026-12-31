@@ -18,9 +18,15 @@ object PushManager {
     var configured: Boolean = false
         private set
 
-    fun init(context: Context) {
+    /** Last FCM error message (for the Settings diagnostics row). */
+    var lastError: String? = null
+        private set
+
+    /** Returns true when Firebase is configured in this build. */
+    fun init(context: Context): Boolean {
         if (BuildConfig.FIREBASE_SENDER_ID.isBlank() || BuildConfig.FIREBASE_API_KEY.isBlank()) {
-            return
+            configured = false
+            return false
         }
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(
@@ -34,12 +40,18 @@ object PushManager {
             )
         }
         configured = true
+        return true
     }
 
-    /** Current FCM token, or null when Firebase isn't configured. */
+    /** Current FCM token, or null when Firebase isn't configured / fetch fails. */
     suspend fun token(): String? {
         if (!configured) return null
-        return runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
+        return try {
+            FirebaseMessaging.getInstance().token.await().also { lastError = null }
+        } catch (e: Exception) {
+            lastError = (e.message ?: e.javaClass.simpleName).take(120)
+            null
+        }
     }
 
     /** A token refreshed while the app was closed (stored by the service). */

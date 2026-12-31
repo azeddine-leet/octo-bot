@@ -149,6 +149,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     )
                 }
             }
+            item {
+                SettingsCard {
+                    PushStatusRow(vm)
+                }
+            }
 
             item { SectionHeader("Privacy") }
             item {
@@ -335,5 +340,33 @@ private fun SettingsSwitchRow(
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+/** Live FCM diagnostics: what the phone's push stack is actually doing. */
+@Composable
+private fun PushStatusRow(vm: MainViewModel) {
+    val status by vm.pushStatus.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("📡", fontSize = androidx.compose.ui.unit.TextUnit.Unspecified)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Push status", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                status ?: "Checking…",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (status?.startsWith("Push OK") == true) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { vm.refreshPushStatus(context.applicationContext) }) {
+            Text("Check again")
+        }
     }
 }

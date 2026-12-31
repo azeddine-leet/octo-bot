@@ -239,13 +239,32 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         repo.changePassword(current, next)
 
     /** Registers this device for push (FCM token -> push_tokens). */
+    /** Human-readable push diagnostic, shown in Settings. */
+    val pushStatus = MutableStateFlow<String?>(null)
+
     fun registerPush(context: android.content.Context) = viewModelScope.launch {
-        PushManager.init(context)
+        val configured = PushManager.init(context)
         val pending = PushManager.consumePendingToken(context)
         val current = PushManager.token()
+        pushStatus.value = pushStatusOf(configured, current)
         listOfNotNull(pending, current).distinct().forEach { token ->
             repo.registerPushToken(token)
         }
+    }
+
+    /** Re-checks FCM on demand (Settings diagnostics row). */
+    fun refreshPushStatus(context: android.content.Context) = viewModelScope.launch {
+        pushStatus.value = "Checking…"
+        val configured = PushManager.init(context)
+        val token = PushManager.token()
+        pushStatus.value = pushStatusOf(configured, token)
+        token?.let { repo.registerPushToken(it) }
+    }
+
+    private fun pushStatusOf(configured: Boolean, token: String?): String = when {
+        !configured -> "Firebase not configured in this build"
+        token != null -> "Push OK — token ${token.take(10)}… registered"
+        else -> "No FCM token — ${PushManager.lastError ?: "Google Play services missing or Google unreachable"}"
     }
 
     fun unregisterPush() = viewModelScope.launch {
