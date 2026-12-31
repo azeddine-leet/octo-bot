@@ -230,7 +230,7 @@ fun QuestionCard(
             onMessage = {
                 viewingStoryId = null
                 scope?.launch {
-                    vm.ensureConversation(owner.id)?.let { onOpenChat?.invoke(it, owner.id) }
+                    vm.ensureConversation(owner.id, anonymous = true)?.let { onOpenChat?.invoke(it, owner.id) }
                 }
             },
             onDelete = null,

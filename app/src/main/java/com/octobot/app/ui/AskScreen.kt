@@ -56,7 +56,6 @@ fun AskScreen(
     var viewingStoryId by remember { mutableStateOf<String?>(null) }
     var blockingUser by remember { mutableStateOf<User?>(null) }
     var reportingStory by remember { mutableStateOf<Story?>(null) }
-    var messageTarget by remember { mutableStateOf<User?>(null) }
     val me = state.myUser
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
     val viewingStoryOwner = viewingStory?.let { s -> state.users.firstOrNull { it.id == s.userId } }
@@ -148,11 +147,13 @@ fun AskScreen(
                                 Spacer(Modifier.height(2.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "💬 Message",
+                                        "💬 Message anonymously",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.clickable {
-                                            messageTarget = u
+                                            scope.launch {
+                                                vm.ensureConversation(u.id, anonymous = true)?.let { onOpenChat(it, u.id) }
+                                            }
                                         },
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -189,40 +190,8 @@ fun AskScreen(
         )
     }
 
-    // Message mode picker: named vs anonymous chat.
-    messageTarget?.let { u ->
-        AlertDialog(
-            onDismissRequest = { messageTarget = null },
-            title = { Text("Message @${u.username}") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            messageTarget = null
-                            scope.launch {
-                                vm.ensureConversation(u.id)?.let { onOpenChat(it, u.id) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("💬 Message — they'll see who you are") }
-                    TextButton(
-                        onClick = {
-                            messageTarget = null
-                            scope.launch {
-                                vm.ensureConversation(u.id, anonymous = true)?.let { onOpenChat(it, u.id) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("🤫 Anonymous chat — you can reveal yourself later") }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { messageTarget = null }) { Text("Cancel") } },
-        )
-    }
-
-    // Story viewer: like it, or open a DM with the author (named channel —
-    // unlike the anonymous Ask flow).
+    // Every DM starts anonymous — identity only enters when the sender
+    // reveals themselves during the chat. No named-vs-anonymous picker.
     viewingStory?.let { story ->
         val owner = viewingStoryOwner ?: return@let
         StoryViewerDialog(
@@ -233,7 +202,7 @@ fun AskScreen(
             onMessage = {
                 viewingStoryId = null
                 scope.launch {
-                    vm.ensureConversation(owner.id)?.let { onOpenChat(it, owner.id) }
+                    vm.ensureConversation(owner.id, anonymous = true)?.let { onOpenChat(it, owner.id) }
                 }
             },
             onDelete = null,
