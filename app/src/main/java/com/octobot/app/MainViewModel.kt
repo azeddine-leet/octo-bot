@@ -249,7 +249,7 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         pushStatus.value = pushStatusOf(configured, current)
         listOfNotNull(pending, current).distinct().forEach { token ->
             repo.registerPushToken(token).onFailure {
-                pushStatus.value = "Token OK but registration failed: ${it.message}"
+                pushStatus.value = "Token OK but registration failed: ${it.cause?.message ?: it.message}"
             }
         }
     }
@@ -262,7 +262,7 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         pushStatus.value = pushStatusOf(configured, token)
         token?.let { t ->
             repo.registerPushToken(t).onFailure {
-                pushStatus.value = "Token OK but registration failed: ${it.message}"
+                pushStatus.value = "Token OK but registration failed: ${it.cause?.message ?: it.message}"
             }
         }
     }

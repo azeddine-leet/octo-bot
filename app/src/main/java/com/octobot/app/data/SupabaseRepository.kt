@@ -426,16 +426,34 @@ class SupabaseRepository(context: Context) : Repository {
             // Plain insert only: PostgREST's duplicate-resolution Prefer headers
             // (merge/ignore-duplicates) compile to INSERT..ON CONFLICT DO UPDATE,
             // which PostgreSQL's RLS rejects ("new row violates row-level
-            // security policy") even when the insert check passes. So re-register
-            // on this device with a delete-then-insert instead.
-            val inserted = runCatching {
+            // security policy") even when the insert check passes.
+            val first = runCatching {
                 client.from("push_tokens").insert(PushTokenRow(userId = uid, fcmToken = token))
             }
-            if (inserted.isFailure) {
-                client.from("push_tokens").delete {
-                    filter { eq("fcm_token", token) }
+            if (first.isFailure) {
+                val msg = first.exceptionOrNull()?.message.orEmpty()
+                if (msg.contains("23505") || msg.contains("duplicate key")) {
+                    // Already registered (possibly racing the launch-time
+                    // register) — refresh ownership and accept if it persists.
+                    runCatching {
+                        client.from("push_tokens").delete {
+                            filter { eq("fcm_token", token) }
+                        }
+                    }
+                    val again = runCatching {
+                        client.from("push_tokens").insert(PushTokenRow(userId = uid, fcmToken = token))
+                    }
+                    if (again.isFailure) {
+                        val msg2 = again.exceptionOrNull()?.message.orEmpty()
+                        if (!msg2.contains("23505") && !msg2.contains("duplicate key")) {
+                            throw again.exceptionOrNull()
+                                ?: IllegalStateException("Registration failed")
+                        }
+                    }
+                } else {
+                    throw first.exceptionOrNull()
+                        ?: IllegalStateException("Registration failed")
                 }
-                client.from("push_tokens").insert(PushTokenRow(userId = uid, fcmToken = token))
             }
         }
 

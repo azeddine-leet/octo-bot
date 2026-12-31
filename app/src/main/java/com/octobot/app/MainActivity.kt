@@ -1,6 +1,9 @@
 package com.octobot.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +20,13 @@ class MainActivity : ComponentActivity() {
         AppSettings.init(applicationContext)
         // Deep link from a notification tap (consumed once the app is ready).
         intent?.getStringExtra("deeplink")?.let { DeeplinkHolder.pending = it }
+        // Android 13+: ask for notifications up front — reinstalls wipe the
+        // grant, and without it push notifications render silently to nowhere.
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
         enableEdgeToEdge()
         setContent {
             OctoBotTheme {
