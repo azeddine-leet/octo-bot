@@ -423,7 +423,20 @@ class SupabaseRepository(context: Context) : Repository {
         repo {
             val uid = auth.currentSessionOrNull()?.user?.id
                 ?: throw IllegalStateException("No active session — sign in first")
-            client.from("push_tokens").upsert(PushTokenRow(userId = uid, fcmToken = token))
+            // Plain insert only: PostgREST's duplicate-resolution Prefer headers
+            // (merge/ignore-duplicates) compile to INSERT..ON CONFLICT DO UPDATE,
+            // which PostgreSQL's RLS rejects ("new row violates row-level
+            // security policy") even when the insert check passes. So re-register
+            // on this device with a delete-then-insert instead.
+            val inserted = runCatching {
+                client.from("push_tokens").insert(PushTokenRow(userId = uid, fcmToken = token))
+            }
+            if (inserted.isFailure) {
+                client.from("push_tokens").delete {
+                    filter { eq("fcm_token", token) }
+                }
+                client.from("push_tokens").insert(PushTokenRow(userId = uid, fcmToken = token))
+            }
         }
 
     override suspend fun unregisterPushToken(token: String): Result<Unit> =
