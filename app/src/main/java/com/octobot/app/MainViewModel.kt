@@ -298,12 +298,16 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** My stable stranger handle in the open room ("Unknown #4821"). */
     val roomAnonHandle = MutableStateFlow<Int?>(null)
 
-    /** Opens a room: loads its posts. */
+    /** Post ids whose comments are expanded/loaded — refreshed by pollRoom. */
+    private val loadedCommentPosts = mutableSetOf<String>()
+
+    /** Opens a room: loads its posts (always — rooms are live threads). */
     fun openRoom(roomId: String) = viewModelScope.launch {
         currentRoomId.value = roomId
         roomPosts.value = emptyList()
         roomComments.value = emptyList()
         roomAnonHandle.value = null
+        loadedCommentPosts.clear()
         repo.loadRoomPosts(roomId)
             .onSuccess { roomPosts.value = it }
             .onFailure { error.value = it.message }
@@ -311,11 +315,24 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
             .onSuccess { roomAnonHandle.value = it }
     }
 
+    /** Live refresh: reload posts + comments of expanded posts. */
+    fun pollRoom() = viewModelScope.launch {
+        val rid = currentRoomId.value ?: return@launch
+        repo.loadRoomPosts(rid).onSuccess { roomPosts.value = it }
+        loadedCommentPosts.toList().forEach { pid ->
+            repo.loadRoomComments(pid).onSuccess { page ->
+                val others = roomComments.value.filter { it.postId != pid }
+                roomComments.value = (others + page).distinctBy { it.id }
+            }
+        }
+    }
+
     fun closeRoom() {
         currentRoomId.value = null
         roomPosts.value = emptyList()
         roomComments.value = emptyList()
         roomAnonHandle.value = null
+        loadedCommentPosts.clear()
     }
 
     /** Creates a room and returns its id (navigate straight into it). */
@@ -340,6 +357,7 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
 
     /** Loads (or merges) comments for one post. */
     fun loadRoomComments(postId: String) = viewModelScope.launch {
+        loadedCommentPosts.add(postId)
         repo.loadRoomComments(postId).onSuccess { page ->
             val others = roomComments.value.filter { it.postId != postId }
             roomComments.value = (others + page).distinctBy { it.id }

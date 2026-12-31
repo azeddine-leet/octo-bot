@@ -284,7 +284,12 @@ fun RoomScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(roomId) {
-        if (vm.currentRoomId.value != roomId) vm.openRoom(roomId)
+        // Always reload on entry — rooms are live threads, never stale.
+        vm.openRoom(roomId)
+        while (true) {
+            kotlinx.coroutines.delay(10_000)
+            vm.pollRoom()
+        }
     }
 
     val error by vm.error.collectAsState()
