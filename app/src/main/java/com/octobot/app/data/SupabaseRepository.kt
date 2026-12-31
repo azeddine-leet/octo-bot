@@ -287,40 +287,15 @@ class SupabaseRepository(context: Context) : Repository {
 
     override suspend fun getOrCreateConversation(peerId: String, anonymous: Boolean): Result<String> =
         try {
-            val uid = auth.currentSessionOrNull()?.user?.id
-                ?: throw IllegalStateException("Sign in to send messages")
-            if (peerId == uid) throw IllegalStateException("You can't message yourself")
-            // Canonical pair: user_a < user_b (uuid string sort == numeric order).
-            val (a, b) = if (uid < peerId) uid to peerId else peerId to uid
-            val existing = client.from("conversations").select {
-                filter {
-                    eq("user_a", a)
-                    eq("user_b", b)
-                }
-            }.decodeList<ConversationRow>().firstOrNull()
-            if (existing != null) {
-                Result.success(existing.conversationId)
-            } else {
-                // Insert may race with the other side; the unique pair constraint
-                // makes the loser's insert fail, then the re-select finds the row.
-                runCatching {
-                    client.from("conversations").insert(
-                        NewConversationRow(
-                            userA = a,
-                            userB = b,
-                            anonymous = anonymous,
-                            anonymousInitiatorId = if (anonymous) uid else null,
-                        ),
-                    )
-                }
-                val created = client.from("conversations").select {
-                    filter {
-                        eq("user_a", a)
-                        eq("user_b", b)
-                    }
-                }.decodeList<ConversationRow>().firstOrNull()
-                Result.success(created?.conversationId ?: throw IllegalStateException("Couldn't start a conversation — try again"))
-            }
+            // Definer RPC: the app can't filter the conversations table on
+            // `anonymous` (table SELECT is revoked), and the server-side
+            // find-or-create is race-safe. Anonymous chats are SEPARATE
+            // threads — they never merge into the named conversation.
+            val id = client.postgrest.rpc(
+                "get_or_create_conversation",
+                mapOf<String, Any>("peer" to peerId, "want_anon" to anonymous),
+            ).decodeAs<String>()
+            Result.success(id)
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.friendly()))
         }
@@ -864,6 +839,7 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("last_message_mine") val lastMessageMine: Boolean = false,
         @SerialName("peer_last_read_at") val peerLastReadAt: String? = null,
         @SerialName("peer_last_active_at") val peerLastActiveAt: String? = null,
+        @SerialName("anon_handle") val anonHandle: Int? = null,
     )
 
     @Serializable
@@ -960,6 +936,7 @@ class SupabaseRepository(context: Context) : Repository {
         lastMessageMine = lastMessageMine,
         peerLastReadAt = peerLastReadAt?.let { Instant.parse(it).toEpochMilli() },
         peerLastActiveAt = peerLastActiveAt?.let { Instant.parse(it).toEpochMilli() },
+        anonHandle = anonHandle,
     )
 
     private fun MessageRow.toModel() = Message(

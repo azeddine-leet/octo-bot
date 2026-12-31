@@ -49,10 +49,11 @@ fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: St
     ) {
         item { Text("Messages", style = MaterialTheme.typography.titleMedium) }
         items(conversations, key = { it.id }) { c ->
-            // Anonymous chats mask the initiator from the recipient.
+            // Anonymous chats mask the initiator from the recipient and are
+            // always their own thread, labeled with the stranger handle.
             val masked = c.anonymous && !c.revealed && !c.iAmInitiator
-            val name = if (masked) "Anonymous" else (c.peerDisplayName ?: "Unknown")
-            val emoji = if (masked) "🤫" else (c.peerEmoji ?: "👤")
+            val name = if (masked) "👽 Unknown #${c.anonHandle ?: "?"}" else (c.peerDisplayName ?: "Unknown")
+            val emoji = if (masked) "👽" else (c.peerEmoji ?: "👤")
             val color = if (masked) "#6A4DF4" else (c.peerColorHex ?: "#6A4DF4")
             val online = !masked && c.peerLastActiveAt != null &&
                 System.currentTimeMillis() - c.peerLastActiveAt < ONLINE_WINDOW_MS

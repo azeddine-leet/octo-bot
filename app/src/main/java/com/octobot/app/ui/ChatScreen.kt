@@ -293,10 +293,13 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (anonMasked) {
-                                    Text("🤫", fontSize = 22.sp)
+                                    Text("👽", fontSize = 22.sp)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
-                                        Text("Anonymous", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "Unknown #${conversation?.anonHandle ?: "?"}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
                                         Text(
                                             "They can reveal themselves later",
                                             style = MaterialTheme.typography.labelSmall,
@@ -307,12 +310,16 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                                     val lastActive = conversation?.peerLastActiveAt
                                     val online = lastActive != null &&
                                         System.currentTimeMillis() - lastActive < ONLINE_WINDOW_MS
+                                    val iAmInitiator = conversation?.iAmInitiator == true
+                                    val unrevealedAnon = conversation?.anonymous == true && conversation?.revealed != true
                                     UserAvatar(peer!!, 32.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(peer!!.displayName, style = MaterialTheme.typography.titleMedium)
                                         Text(
                                             when {
+                                                unrevealedAnon && iAmInitiator ->
+                                                    "They see you as 👽 Unknown #${conversation?.anonHandle ?: "?"}"
                                                 online -> "Online now"
                                                 lastActive != null -> "last seen ${timeAgo(lastActive)}"
                                                 else -> "@${peer!!.username}"
@@ -471,7 +478,7 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                                 if (m.senderId == null && !sameRun(newer)) {
                                     Text(
-                                        "Anonymous 🤫",
+                                        "👽 Unknown #${conversation?.anonHandle ?: "?"}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 3.dp),
@@ -482,6 +489,7 @@ fun ChatScreen(vm: MainViewModel, conversationId: String, peerId: String?, onBac
                                     mine = mine,
                                     myId = me?.id,
                                     peerName = peer?.displayName,
+                                    maskedLabel = if (anonMasked) "👽 Unknown #${conversation?.anonHandle ?: "?"}" else null,
                                     position = position,
                                     onLongPress = { selectedMessage = m },
                                     selected = selectedMessage?.id == m.id,

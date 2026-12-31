@@ -147,7 +147,12 @@ class LocalRepository(context: Context) : Repository {
             if (peerId == me.id) {
                 return@withContext Result.failure(IllegalStateException("You can't message yourself"))
             }
-            val existing = _state.value.conversations.firstOrNull { it.peerId == peerId }
+            // Anonymous chats are their own thread: never merge into the
+            // named conversation, and each gets a random stranger handle.
+            val existing = _state.value.conversations.firstOrNull {
+                if (anonymous) it.anonymous && it.iAmInitiator && it.peerId == peerId
+                else !it.anonymous && it.peerId == peerId
+            }
             if (existing != null) return@withContext Result.success(existing.id)
             val cid = newId()
             update {
@@ -165,6 +170,7 @@ class LocalRepository(context: Context) : Repository {
                         anonymous = anonymous,
                         revealed = false,
                         iAmInitiator = anonymous,
+                        anonHandle = if (anonymous) (1000..9999).random() else null,
                     ),
                 )
             }
@@ -374,6 +380,7 @@ class LocalRepository(context: Context) : Repository {
         .put("anonymous", c.anonymous)
         .put("revealed", c.revealed)
         .put("initiator", c.iAmInitiator)
+        .put("handle", c.anonHandle ?: JSONObject.NULL)
 
     private fun roomToJson(r: Room) = JSONObject()
         .put("id", r.id)
@@ -416,6 +423,10 @@ class LocalRepository(context: Context) : Repository {
                     lastMessageText = c.optString("last").ifEmpty { null },
                     lastMessageAt = c.optLong("lastAt").takeIf { it > 0 },
                     unread = c.optInt("unread"),
+                    anonymous = c.optBoolean("anonymous", false),
+                    revealed = c.optBoolean("revealed", false),
+                    iAmInitiator = c.optBoolean("initiator", false),
+                    anonHandle = if (c.isNull("handle")) null else c.optInt("handle"),
                 )
             }
         } ?: emptyList()

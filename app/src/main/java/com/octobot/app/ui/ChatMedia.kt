@@ -86,6 +86,8 @@ fun ChatMessageContent(
     position: BubblePosition,
     onLongPress: () -> Unit,
     selected: Boolean = false,
+    /** Label for a masked (anonymous) sender, e.g. "👽 Unknown #4821". */
+    maskedLabel: String? = null,
 ) {
     val dark = isSystemInDarkTheme()
     val bubbleColor = if (mine) MaterialTheme.colorScheme.primaryContainer else LanternTide.blushRose()
@@ -124,7 +126,7 @@ fun ChatMessageContent(
                 Column {
                     Text(
                         when {
-                            message.replySenderId == null -> "Anonymous"
+                            message.replySenderId == null -> maskedLabel ?: "Anonymous"
                             message.replySenderId == myId -> "You"
                             else -> peerName ?: "Reply"
                         },

@@ -59,6 +59,8 @@ data class Conversation(
     val peerLastReadAt: Long? = null,
     /** Peer's heartbeat — presence ("online" within a few minutes). */
     val peerLastActiveAt: Long? = null,
+    /** Anonymous threads: the random stranger label ("Unknown #4821"). */
+    val anonHandle: Int? = null,
 )
 
 /**
