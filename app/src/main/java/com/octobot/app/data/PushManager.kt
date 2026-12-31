@@ -32,7 +32,10 @@ object PushManager {
             FirebaseApp.initializeApp(
                 context,
                 FirebaseOptions.Builder()
-                    .setApplicationId(BuildConfig.APPLICATION_ID)
+                    // The Google App ID (mobilesdk_app_id), NOT the package name —
+                    // GMS rejects a package name here with "Please set your
+                    // Application ID".
+                    .setApplicationId(BuildConfig.FIREBASE_APP_ID)
                     .setApiKey(BuildConfig.FIREBASE_API_KEY)
                     .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                     .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)

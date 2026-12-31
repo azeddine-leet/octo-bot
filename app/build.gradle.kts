@@ -55,6 +55,8 @@ android {
         buildConfigField("String", "FIREBASE_SENDER_ID", "\"${localProp("FIREBASE_SENDER_ID")}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${localProp("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${localProp("FIREBASE_PROJECT_ID")}\"")
+        // The Google App ID (1:...:android:...) — NOT the package name.
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${localProp("FIREBASE_APP_ID")}\"")
     }
 
     buildTypes {
