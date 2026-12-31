@@ -505,12 +505,12 @@ class SupabaseRepository(context: Context) : Repository {
             Result.failure(IllegalStateException(e.friendly()))
         }
 
-    override suspend fun createRoomPost(roomId: String, text: String): Result<Unit> =
+    override suspend fun createRoomPost(roomId: String, text: String, asSelf: Boolean): Result<Unit> =
         repo {
             val uid = auth.currentSessionOrNull()?.user?.id
                 ?: throw IllegalStateException("Sign in to post")
             client.from("room_posts").insert(
-                NewRoomPostRow(roomId = roomId, authorId = uid, text = text),
+                NewRoomPostRow(roomId = roomId, authorId = uid, text = text, isSelfPost = asSelf),
             )
         }
 
@@ -525,13 +525,24 @@ class SupabaseRepository(context: Context) : Repository {
             Result.failure(IllegalStateException(e.friendly()))
         }
 
-    override suspend fun createRoomComment(postId: String, text: String): Result<Unit> =
+    override suspend fun createRoomComment(postId: String, text: String, asSelf: Boolean): Result<Unit> =
         repo {
             val uid = auth.currentSessionOrNull()?.user?.id
                 ?: throw IllegalStateException("Sign in to comment")
             client.from("room_comments").insert(
-                NewRoomCommentRow(postId = postId, authorId = uid, text = text),
+                NewRoomCommentRow(postId = postId, authorId = uid, text = text, isSelfPost = asSelf),
             )
+        }
+
+    override suspend fun roomAnonHandle(roomId: String): Result<Int> =
+        try {
+            val handle = client.postgrest.rpc(
+                "room_anon_handle",
+                RoomAnonHandleParams(room = roomId),
+            ).decodeAs<Int>()
+            Result.success(handle)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.friendly()))
         }
 
     override suspend fun deleteRoomPost(postId: String): Result<Unit> =
@@ -782,6 +793,11 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("i_am_author") val iAmAuthor: Boolean = false,
         @SerialName("i_am_host") val iAmHost: Boolean = false,
         @SerialName("is_bot") val isBot: Boolean = false,
+        @SerialName("author_username") val authorUsername: String? = null,
+        @SerialName("author_display_name") val authorDisplayName: String? = null,
+        @SerialName("author_emoji") val authorEmoji: String? = null,
+        @SerialName("author_color_hex") val authorColorHex: String? = null,
+        @SerialName("anon_handle") val anonHandle: Int? = null,
     ) {
         fun toModel() = RoomPost(
             id = id,
@@ -792,6 +808,11 @@ class SupabaseRepository(context: Context) : Repository {
             iAmAuthor = iAmAuthor,
             iAmHost = iAmHost,
             isBot = isBot,
+            authorUsername = authorUsername,
+            authorDisplayName = authorDisplayName,
+            authorEmoji = authorEmoji,
+            authorColorHex = authorColorHex,
+            anonHandle = anonHandle,
         )
     }
 
@@ -800,6 +821,7 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("room_id") val roomId: String,
         @SerialName("author_id") val authorId: String,
         val text: String,
+        @SerialName("is_self_post") val isSelfPost: Boolean = false,
     )
 
     @Serializable
@@ -809,6 +831,11 @@ class SupabaseRepository(context: Context) : Repository {
         val text: String,
         @SerialName("created_at") val createdAt: String,
         @SerialName("i_am_author") val iAmAuthor: Boolean = false,
+        @SerialName("author_username") val authorUsername: String? = null,
+        @SerialName("author_display_name") val authorDisplayName: String? = null,
+        @SerialName("author_emoji") val authorEmoji: String? = null,
+        @SerialName("author_color_hex") val authorColorHex: String? = null,
+        @SerialName("anon_handle") val anonHandle: Int? = null,
     ) {
         fun toModel() = RoomComment(
             id = id,
@@ -816,6 +843,11 @@ class SupabaseRepository(context: Context) : Repository {
             text = text,
             createdAt = Instant.parse(createdAt).toEpochMilli(),
             iAmAuthor = iAmAuthor,
+            authorUsername = authorUsername,
+            authorDisplayName = authorDisplayName,
+            authorEmoji = authorEmoji,
+            authorColorHex = authorColorHex,
+            anonHandle = anonHandle,
         )
     }
 
@@ -824,6 +856,7 @@ class SupabaseRepository(context: Context) : Repository {
         @SerialName("post_id") val postId: String,
         @SerialName("author_id") val authorId: String,
         val text: String,
+        @SerialName("is_self_post") val isSelfPost: Boolean = false,
     )
 
     @Serializable
@@ -835,6 +868,11 @@ class SupabaseRepository(context: Context) : Repository {
     @Serializable
     private data class DeleteRoomPostParams(
         @SerialName("post_id") val postId: String,
+    )
+
+    @Serializable
+    private data class RoomAnonHandleParams(
+        val room: String,
     )
 
     @Serializable

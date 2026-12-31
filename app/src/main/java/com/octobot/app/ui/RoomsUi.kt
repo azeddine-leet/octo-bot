@@ -33,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
@@ -292,6 +293,8 @@ fun RoomScreen(
 
     val room = state.rooms.firstOrNull { it.id == roomId }
     val isHost = posts.any { it.iAmHost }
+    val me = state.myUser
+    val myHandle by vm.roomAnonHandle.collectAsState()
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -302,7 +305,8 @@ fun RoomScreen(
                         Text(room?.name ?: "Room", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         room?.let {
                             Text(
-                                "${it.memberCount}${it.memberCap?.let { cap -> "/$cap" } ?: ""} members · hosted by @${it.creatorUsername}",
+                                if (it.creatorIsBot) "🤖 AI-hosted · ${it.memberCount}${it.memberCap?.let { cap -> "/$cap" } ?: ""} members"
+                                else "${it.memberCount}${it.memberCap?.let { cap -> "/$cap" } ?: ""} members · hosted by @${it.creatorUsername}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -326,10 +330,11 @@ fun RoomScreen(
             room?.let { r ->
                 if (r.iAmMember) {
                     RoomComposer(
-                        placeholder = "Ask the room — you're anonymous 🤫",
-                        onSend = { text ->
-                            vm.createRoomPost(r.id, text)
-                            scope.launch { snackbarHostState.showSnackbar("Posted to ${r.name} 🤫") }
+                        anonLabel = myHandle?.let { "👽 Unknown #$it" } ?: "👽 Anonymous",
+                        username = me?.username,
+                        onSend = { text, asSelf ->
+                            vm.createRoomPost(r.id, text, asSelf)
+                            scope.launch { snackbarHostState.showSnackbar("Posted to ${r.name} ${if (asSelf) "as @${me?.username}" else "anonymously"}") }
                         },
                     )
                 }
@@ -397,7 +402,8 @@ fun RoomScreen(
                 RoomPostCard(
                     post = post,
                     comments = comments.filter { it.postId == post.id },
-                    isHost = isHost,
+                    myHandle = myHandle,
+                    myUsername = me?.username,
                     vm = vm,
                     onExpand = { vm.loadRoomComments(post.id) },
                 )
@@ -406,13 +412,105 @@ fun RoomScreen(
     }
 }
 
-/** One anonymous post + its comments (expand on tap). */
+/** Identity header: real profile, stranger handle, or the labeled host. */
+@Composable
+private fun IdentityHeader(
+    isBot: Boolean,
+    authorUsername: String?,
+    authorEmoji: String?,
+    authorColorHex: String?,
+    anonHandle: Int?,
+    timeLabel: String,
+    size: Int = 30,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(size.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        isBot -> MaterialTheme.colorScheme.primaryContainer
+                        authorUsername != null -> parseHexColor(authorColorHex ?: "#6A4DF4").copy(alpha = 0.2f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                when {
+                    isBot -> "🐙"
+                    authorUsername != null -> authorEmoji ?: "🙂"
+                    else -> "👽"
+                },
+                fontSize = (size * 0.5f).sp,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                when {
+                    isBot -> "🤖 OctoBot host"
+                    authorUsername != null -> "@$authorUsername"
+                    else -> "👽 Unknown #${anonHandle ?: "?"}"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isBot || authorUsername != null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                timeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            )
+        }
+    }
+}
+
+/** "Posting as X" pill — tap to switch between stranger handle and username. */
+@Composable
+private fun IdentityToggle(
+    anonLabel: String,
+    username: String?,
+    asSelf: Boolean,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        color = if (asSelf) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.clickable(onClick = onToggle),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (asSelf) "@${username ?: "you"}" else anonLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (asSelf) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "⇄",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+/** One room post + its comments (expand on tap, long-press for actions). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RoomPostCard(
     post: RoomPost,
     comments: List<RoomComment>,
-    isHost: Boolean,
+    myHandle: Int?,
+    myUsername: String?,
     vm: MainViewModel,
     onExpand: () -> Unit,
 ) {
@@ -422,6 +520,7 @@ private fun RoomPostCard(
     var showActions by remember { mutableStateOf(false) }
     var showReport by remember { mutableStateOf(false) }
     var commentText by rememberSaveable(post.id) { mutableStateOf("") }
+    var commentAsSelf by rememberSaveable(post.id) { mutableStateOf(false) }
     val canDelete = post.iAmAuthor || post.iAmHost
 
     Card(
@@ -429,78 +528,88 @@ private fun RoomPostCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = { if (!expanded) onExpand(); expanded = !expanded },
-                        onLongClick = { showActions = true },
-                    ),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (post.isBot) "🤖" else "🤫", fontSize = 14.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (post.isBot) "OctoBot host · ${timeAgo(post.createdAt)}" else "Anonymous · ${timeAgo(post.createdAt)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (post.isBot) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(post.text, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "💬 ${post.commentCount}${if (expanded) "" else " · tap to read"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        Column(
+            Modifier
+                .combinedClickable(
+                    onClick = { if (!expanded) onExpand(); expanded = !expanded },
+                    onLongClick = { showActions = true },
+                )
+                .padding(14.dp),
+        ) {
+            IdentityHeader(
+                isBot = post.isBot,
+                authorUsername = post.authorUsername,
+                authorEmoji = post.authorEmoji,
+                authorColorHex = post.authorColorHex,
+                anonHandle = post.anonHandle,
+                timeLabel = timeAgo(post.createdAt),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                post.text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 40.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "💬 ${post.commentCount}${if (expanded) "" else " · tap to reply"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                modifier = Modifier.padding(start = 40.dp),
+            )
 
             if (expanded) {
+                Spacer(Modifier.height(10.dp))
+                Divider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                 Spacer(Modifier.height(6.dp))
                 comments.forEach { c ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text("🤫", fontSize = 12.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(c.text, style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                timeAgo(c.createdAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            )
-                        }
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        IdentityHeader(
+                            isBot = false,
+                            authorUsername = c.authorUsername,
+                            authorEmoji = c.authorEmoji,
+                            authorColorHex = c.authorColorHex,
+                            anonHandle = c.anonHandle,
+                            timeLabel = timeAgo(c.createdAt),
+                            size = 24,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            c.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 34.dp),
+                        )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    IdentityToggle(
+                        anonLabel = myHandle?.let { "👽 Unknown #$it" } ?: "👽 Anonymous",
+                        username = myUsername,
+                        asSelf = commentAsSelf,
+                        onToggle = { commentAsSelf = !commentAsSelf },
+                    )
+                    Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = commentText,
                         onValueChange = { commentText = it.take(500) },
-                        placeholder = { Text("Reply anonymously…") },
+                        placeholder = { Text("Reply…") },
                         singleLine = true,
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Button(
                         onClick = {
                             if (commentText.isNotBlank()) {
-                                vm.createRoomComment(post.id, commentText.trim())
+                                vm.createRoomComment(post.id, commentText.trim(), commentAsSelf)
                                 commentText = ""
                             }
                         },
                         enabled = commentText.isNotBlank(),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) { Text("Send") }
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(9.dp),
+                    ) { Text("🐙") }
                 }
             }
         }
@@ -547,38 +656,53 @@ private fun RoomPostCard(
     }
 }
 
-/** Bottom composer shared by the room screen. */
+/** Bottom composer for the room: identity toggle + ask field. */
 @Composable
-private fun RoomComposer(placeholder: String, onSend: (String) -> Unit) {
+private fun RoomComposer(
+    anonLabel: String,
+    username: String?,
+    onSend: (text: String, asSelf: Boolean) -> Unit,
+) {
     var text by rememberSaveable { mutableStateOf("") }
+    var asSelf by rememberSaveable { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.take(1000) },
-                placeholder = { Text(placeholder) },
-                modifier = Modifier.weight(1f),
-                maxLines = 3,
-                shape = RoundedCornerShape(20.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = {
-                    if (text.isNotBlank()) {
-                        onSend(text.trim())
-                        text = ""
-                    }
-                },
-                enabled = text.isNotBlank(),
-                shape = CircleShape,
-                contentPadding = PaddingValues(10.dp),
-            ) { Text("🐙") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IdentityToggle(
+                    anonLabel = anonLabel,
+                    username = username,
+                    asSelf = asSelf,
+                    onToggle = { asSelf = !asSelf },
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(1000) },
+                    placeholder = { Text(if (asSelf) "Ask the room as @${username ?: "you"}…" else "Ask the room anonymously…") },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 3,
+                    shape = RoundedCornerShape(20.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        if (text.isNotBlank()) {
+                            onSend(text.trim(), asSelf)
+                            text = ""
+                        }
+                    },
+                    enabled = text.isNotBlank(),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(10.dp),
+                ) { Text("🐙") }
+            }
         }
     }
 }

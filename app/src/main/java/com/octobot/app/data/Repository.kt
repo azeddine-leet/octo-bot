@@ -102,13 +102,16 @@ interface Repository {
     suspend fun loadRoomPosts(roomId: String): Result<List<RoomPost>>
 
     /** Posts an anonymous ask to the room. */
-    suspend fun createRoomPost(roomId: String, text: String): Result<Unit>
+    suspend fun createRoomPost(roomId: String, text: String, asSelf: Boolean = false): Result<Unit>
 
     /** Comments on one post, oldest first. */
     suspend fun loadRoomComments(postId: String): Result<List<RoomComment>>
 
     /** Comments on a post (anonymous). */
-    suspend fun createRoomComment(postId: String, text: String): Result<Unit>
+    suspend fun createRoomComment(postId: String, text: String, asSelf: Boolean = false): Result<Unit>
+
+    /** My stable stranger handle in this room ("Unknown #4821"). */
+    suspend fun roomAnonHandle(roomId: String): Result<Int>
 
     /** Deletes a post (author or room host only, enforced server-side). */
     suspend fun deleteRoomPost(postId: String): Result<Unit>

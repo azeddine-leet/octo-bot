@@ -626,8 +626,18 @@ class LocalRepository(context: Context) : Repository {
         Result.success(_state.value.roomPosts.filter { it.roomId == roomId }.sortedByDescending { it.createdAt })
     }
 
-    override suspend fun createRoomPost(roomId: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
-        update { s -> s.copy(roomPosts = s.roomPosts + RoomPost(newId(), roomId, text, System.currentTimeMillis(), 0, iAmAuthor = true)) }
+    override suspend fun createRoomPost(roomId: String, text: String, asSelf: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        val me = _state.value.myUser
+        update { s ->
+            s.copy(roomPosts = s.roomPosts + RoomPost(
+                id = newId(), roomId = roomId, text = text, createdAt = System.currentTimeMillis(), 0, iAmAuthor = true,
+                authorUsername = if (asSelf) me?.username else null,
+                authorDisplayName = if (asSelf) me?.displayName else null,
+                authorEmoji = if (asSelf) me?.emoji else null,
+                authorColorHex = if (asSelf) me?.colorHex else null,
+                anonHandle = if (asSelf) null else roomHandleFor(roomId),
+            ))
+        }
         Result.success(Unit)
     }
 
@@ -635,16 +645,34 @@ class LocalRepository(context: Context) : Repository {
         Result.success(_state.value.roomComments.filter { it.postId == postId }.sortedBy { it.createdAt })
     }
 
-    override suspend fun createRoomComment(postId: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
+    override suspend fun createRoomComment(postId: String, text: String, asSelf: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        val me = _state.value.myUser
         update { s ->
             val post = s.roomPosts.firstOrNull { it.id == postId }
             s.copy(
-                roomComments = s.roomComments + RoomComment(newId(), postId, text, System.currentTimeMillis(), iAmAuthor = true),
+                roomComments = s.roomComments + RoomComment(
+                    id = newId(), postId = postId, text = text,
+                    createdAt = System.currentTimeMillis(), iAmAuthor = true,
+                    authorUsername = if (asSelf) me?.username else null,
+                    authorDisplayName = if (asSelf) me?.displayName else null,
+                    authorEmoji = if (asSelf) me?.emoji else null,
+                    authorColorHex = if (asSelf) me?.colorHex else null,
+                    anonHandle = if (asSelf) null else roomHandleFor(post?.roomId ?: ""),
+                ),
                 roomPosts = s.roomPosts.map { if (it.id == postId) it.copy(commentCount = it.commentCount + 1) else it },
             )
         }
         Result.success(Unit)
     }
+
+    override suspend fun roomAnonHandle(roomId: String): Result<Int> = withContext(Dispatchers.IO) {
+        Result.success(roomHandleFor(roomId))
+    }
+
+    private val roomHandles = mutableMapOf<String, Int>()
+
+    private fun roomHandleFor(roomId: String): Int =
+        roomHandles.getOrPut(roomId) { (1000..9999).random() }
 
     override suspend fun deleteRoomPost(postId: String): Result<Unit> = withContext(Dispatchers.IO) {
         update { s ->

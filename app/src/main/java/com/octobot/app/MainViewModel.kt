@@ -295,20 +295,27 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
     /** Comments loaded for expanded posts. */
     val roomComments = MutableStateFlow<List<RoomComment>>(emptyList())
 
+    /** My stable stranger handle in the open room ("Unknown #4821"). */
+    val roomAnonHandle = MutableStateFlow<Int?>(null)
+
     /** Opens a room: loads its posts. */
     fun openRoom(roomId: String) = viewModelScope.launch {
         currentRoomId.value = roomId
         roomPosts.value = emptyList()
         roomComments.value = emptyList()
+        roomAnonHandle.value = null
         repo.loadRoomPosts(roomId)
             .onSuccess { roomPosts.value = it }
             .onFailure { error.value = it.message }
+        repo.roomAnonHandle(roomId)
+            .onSuccess { roomAnonHandle.value = it }
     }
 
     fun closeRoom() {
         currentRoomId.value = null
         roomPosts.value = emptyList()
         roomComments.value = emptyList()
+        roomAnonHandle.value = null
     }
 
     /** Creates a room and returns its id (navigate straight into it). */
@@ -326,8 +333,8 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         repo.leaveRoom(roomId).onFailure { error.value = it.message }
     }
 
-    fun createRoomPost(roomId: String, text: String) = viewModelScope.launch {
-        repo.createRoomPost(roomId, text).onFailure { error.value = it.message }
+    fun createRoomPost(roomId: String, text: String, asSelf: Boolean = false) = viewModelScope.launch {
+        repo.createRoomPost(roomId, text, asSelf).onFailure { error.value = it.message }
         repo.loadRoomPosts(roomId).onSuccess { roomPosts.value = it }
     }
 
@@ -339,8 +346,8 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         }
     }
 
-    fun createRoomComment(postId: String, text: String) = viewModelScope.launch {
-        repo.createRoomComment(postId, text).onFailure { error.value = it.message }
+    fun createRoomComment(postId: String, text: String, asSelf: Boolean = false) = viewModelScope.launch {
+        repo.createRoomComment(postId, text, asSelf).onFailure { error.value = it.message }
         repo.loadRoomComments(postId).onSuccess { page ->
             val others = roomComments.value.filter { it.postId != postId }
             roomComments.value = (others + page).distinctBy { it.id }

@@ -130,15 +130,27 @@ data class RoomPost(
     val iAmHost: Boolean = false,
     /** Labeled bot content (the host's daily prompts). */
     val isBot: Boolean = false,
+    /** Real author info — present ONLY when the author posted as themself. */
+    val authorUsername: String? = null,
+    val authorDisplayName: String? = null,
+    val authorEmoji: String? = null,
+    val authorColorHex: String? = null,
+    /** Stranger handle for anonymous posts (stable per room+author). */
+    val anonHandle: Int? = null,
 )
 
-/** A comment on a room post. Anonymous, same contract. */
+/** A comment on a room post. Same identity rules as posts. */
 data class RoomComment(
     val id: String,
     val postId: String,
     val text: String,
     val createdAt: Long,
     val iAmAuthor: Boolean = false,
+    val authorUsername: String? = null,
+    val authorDisplayName: String? = null,
+    val authorEmoji: String? = null,
+    val authorColorHex: String? = null,
+    val anonHandle: Int? = null,
 )
 
 data class AppState(
