@@ -62,6 +62,22 @@ private val ChatBubbleIcon: ImageVector by lazy {
     ).build()
 }
 
+// People icon (material "group" — not in the core set).
+private val PeopleIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "People",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = addPathNodes(
+            "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+        ),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
 @Composable
 fun OctoBotApp(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
@@ -112,10 +128,20 @@ fun OctoBotApp(vm: MainViewModel = viewModel()) {
                 onOpenSettings = { nav.navigate("settings") },
                 onOpenRooms = { nav.navigate("rooms") },
                 onOpenRoom = { id -> nav.navigate("room/$id") },
+                onOpenPerson = { id -> nav.navigate("person/$id") },
             )
         }
         composable("settings") {
             SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
+        }
+        composable("person/{userId}") { entry ->
+            val userId = entry.arguments?.getString("userId") ?: return@composable
+            PersonProfileScreen(
+                personId = userId,
+                vm = vm,
+                onBack = { nav.popBackStack() },
+                onOpenChat = { cid, peerId -> nav.navigate("chat/$cid/${peerId ?: "none"}") },
+            )
         }
         composable("rooms") {
             RoomsScreen(
@@ -155,6 +181,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit,
     onOpenRooms: () -> Unit,
     onOpenRoom: (roomId: String) -> Unit,
+    onOpenPerson: (userId: String) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -173,8 +200,8 @@ fun MainScreen(
     }
 
     val tabs = listOf(
-        Triple("Feed", Icons.Filled.Home, 0),
-        Triple("Ask", Icons.Filled.Send, 0),
+        Triple("Home", Icons.Filled.Home, 0),
+        Triple("People", PeopleIcon, 0),
         Triple("Inbox", Icons.Filled.Email, pendingCount),
         Triple("Chats", ChatBubbleIcon, state.conversations.sumOf { it.unread }),
         Triple("Profile", Icons.Filled.Person, 0),
@@ -232,6 +259,7 @@ fun MainScreen(
                     snackbarHostState = snackbarHostState,
                     scope = scope,
                     onOpenChat = onOpenChat,
+                    onOpenPerson = onOpenPerson,
                 )
                 2 -> InboxScreen(state = state, vm = vm, snackbarHostState = snackbarHostState, scope = scope)
                 3 -> ChatsScreen(state = state, onOpenChat = onOpenChat)

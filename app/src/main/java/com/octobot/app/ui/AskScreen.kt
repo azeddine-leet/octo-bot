@@ -3,6 +3,7 @@ package com.octobot.app.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,11 +26,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,11 +40,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.octobot.app.MainViewModel
 import com.octobot.app.data.AppState
-import com.octobot.app.data.Story
-import com.octobot.app.data.User
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/**
+ * People — the directory. Rows are calm: tap a person to open their profile,
+ * where Ask / Message / Block live. Stories stay one tap away on the ring.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskScreen(
     state: AppState,
@@ -50,13 +55,12 @@ fun AskScreen(
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
     onOpenChat: (conversationId: String, peerId: String?) -> Unit,
+    onOpenPerson: (userId: String) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var selected by remember { mutableStateOf<User?>(null) }
-    var viewingStoryId by remember { mutableStateOf<String?>(null) }
-    var blockingUser by remember { mutableStateOf<User?>(null) }
-    var reportingStory by remember { mutableStateOf<Story?>(null) }
     val me = state.myUser
+    var query by rememberSaveable { mutableStateOf("") }
+    var viewingStoryId by remember { mutableStateOf<String?>(null) }
+    var reportingStory by remember { mutableStateOf<com.octobot.app.data.Story?>(null) }
     val viewingStory = viewingStoryId?.let { id -> state.stories.firstOrNull { it.id == id } }
     val viewingStoryOwner = viewingStory?.let { s -> state.users.firstOrNull { it.id == s.userId } }
     val users = remember(state.users, query, me) {
@@ -85,7 +89,7 @@ fun AskScreen(
                 Text("🤫 You're always anonymous", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "The receiver only sees the question — never your name.",
+                    "Questions and messages are anonymous — identity is yours to reveal.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -108,10 +112,11 @@ fun AskScreen(
             items(users, key = { it.id }) { u ->
                 val story = state.stories.firstOrNull { it.userId == u.id }
                 val blocked = state.blockedIds.contains(u.id)
+                val isMe = u.id == me?.id
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selected = u },
+                        .clickable(enabled = !isMe) { onOpenPerson(u.id) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 ) {
@@ -124,9 +129,19 @@ fun AskScreen(
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(u.displayName, style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(u.displayName, style = MaterialTheme.typography.titleSmall)
+                                if (blocked) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "blocked",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                             Text(
-                                "@${u.username}" + if (u.id == me?.id) " · you" else "",
+                                "@${u.username}" + if (isMe) " · you" else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -141,57 +156,12 @@ fun AskScreen(
                                 }
                             }
                         }
-                        if (u.id != me?.id) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.height(2.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "💬 Message anonymously",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.clickable {
-                                            scope.launch {
-                                                vm.ensureConversation(u.id, anonymous = true)?.let { onOpenChat(it, u.id) }
-                                            }
-                                        },
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        if (blocked) "Blocked ✓" else "Block",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.clickable {
-                                            if (blocked) vm.setBlocked(u.id, false) else blockingUser = u
-                                        },
-                                    )
-                                }
-                            }
-                        } else {
-                            Text("Ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        }
                     }
                 }
             }
         }
     }
 
-    selected?.let { u ->
-        AskQuestionDialog(
-            target = u,
-            onDismiss = { selected = null },
-            onSend = { text ->
-                vm.ask(u.id, text)
-                scope.launch {
-                    snackbarHostState.showSnackbar("Question sent to @${u.username} — they'll never know it was you 🤫")
-                }
-                selected = null
-            },
-        )
-    }
-
-    // Every DM starts anonymous — identity only enters when the sender
-    // reveals themselves during the chat. No named-vs-anonymous picker.
     viewingStory?.let { story ->
         val owner = viewingStoryOwner ?: return@let
         StoryViewerDialog(
@@ -219,28 +189,6 @@ fun AskScreen(
                 scope.launch { snackbarHostState.showSnackbar("Thanks — reported. We'll take a look. 🛡️") }
                 reportingStory = null
             },
-        )
-    }
-
-    blockingUser?.let { u ->
-        AlertDialog(
-            onDismissRequest = { blockingUser = null },
-            title = { Text("Block @${u.username}?") },
-            text = {
-                Text(
-                    "They won't be able to send you questions anymore, and they won't be told. You can unblock them anytime from their row.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.setBlocked(u.id, true)
-                        blockingUser = null
-                    },
-                ) { Text("Block", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { blockingUser = null }) { Text("Cancel") } },
         )
     }
 }
