@@ -87,6 +87,15 @@ fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: St
                     Column(Modifier.weight(1f)) {
                         Text(name, style = MaterialTheme.typography.titleSmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (c.lastMessageMine && c.lastMessageAt != null) {
+                                Text(
+                                    if (myLastRead) "✓✓" else "✓",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (myLastRead) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.width(5.dp))
+                            }
                             Text(
                                 c.lastMessageText ?: "Say hi 👋",
                                 style = MaterialTheme.typography.bodySmall,
@@ -95,15 +104,6 @@ fun ChatsScreen(state: AppState, onOpenChat: (conversationId: String, peerId: St
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (c.lastMessageMine && c.lastMessageAt != null) {
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    if (myLastRead) "✓✓" else "✓",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (myLastRead) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {
