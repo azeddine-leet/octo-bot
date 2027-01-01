@@ -137,6 +137,11 @@ function pageHtml(p: {
       if (anonErr) throw anonErr;
       const { error } = await supabase.from("questions").insert({ to_user_id: "${p.username}", text: q.value.trim() });
       if (error) throw error;
+      // Gate metrics: a web ask is a real activation signal (write-only events).
+      supabase.from("events").insert({
+        user_id: anon.user.id,
+        name: "question_asked",
+      }).then(() => {});
       thanks.style.display = "block";
       q.value = ""; count.textContent = "200";
     } catch (e) {

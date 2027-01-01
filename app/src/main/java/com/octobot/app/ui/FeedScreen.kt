@@ -31,8 +31,23 @@ fun FeedScreen(
     onOpenRooms: () -> Unit,
     onOpenRoom: (roomId: String) -> Unit,
 ) {
-    val answered = remember(state.questions) {
-        state.questions.filter { it.answerText.isNotEmpty() }.sortedByDescending { it.answeredAt }
+    val answered = remember(state.questions, state.users, state.myUser) {
+        val mine = state.myUser?.tags ?: emptyList()
+        state.questions.filter { it.answerText.isNotEmpty() }
+            .sortedWith(
+                compareByDescending<com.octobot.app.data.Question> {
+                    sharedTags(mine, state.users.firstOrNull { u -> u.id == it.toUserId }?.tags ?: emptyList())
+                }.thenByDescending { it.answeredAt },
+            )
+    }
+    val roomsRail = remember(state.rooms, state.myUser) {
+        val mine = state.myUser?.tags ?: emptyList()
+        state.rooms
+            .sortedWith(
+                compareByDescending<com.octobot.app.data.Room> { sharedTags(mine, it.tags) }
+                    .thenByDescending { it.memberCount },
+            )
+            .take(6)
     }
     if (answered.isEmpty() && state.rooms.isEmpty()) {
         EmptyState("No answers yet — ask someone a question!", "💬")
@@ -53,7 +68,7 @@ fun FeedScreen(
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.rooms.take(6), key = { it.id }) { room ->
+                    items(roomsRail, key = { it.id }) { room ->
                         RoomCard(
                             room = room,
                             compact = true,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -279,5 +281,43 @@ fun EmptyState(text: String, emoji: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** Count of tags two lists share (interest affinity). */
+fun sharedTags(a: List<String>, b: List<String>): Int = a.count { it in b }
+
+val SUGGESTED_TAGS = listOf(
+    "books", "music", "tech", "life", "thoughts", "coffee", "travel", "art",
+    "fitness", "gaming", "movies", "food", "science", "startups", "writing",
+    "lo-fi", "memes", "fashion", "sports", "photography",
+)
+
+/** Interest picker: tap suggested chips (max [max]) or add your own. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagPicker(
+    selected: List<String>,
+    onToggle: (String) -> Unit,
+    max: Int = 5,
+    suggested: List<String> = SUGGESTED_TAGS,
+) {
+    Column {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            suggested.forEach { tag ->
+                val picked = selected.contains(tag)
+                TagChip(
+                    tag = tag,
+                    selected = picked,
+                    onClick = {
+                        if (picked) onToggle(tag)
+                        else if (selected.size < max) onToggle(tag)
+                    },
+                )
+            }
+        }
     }
 }

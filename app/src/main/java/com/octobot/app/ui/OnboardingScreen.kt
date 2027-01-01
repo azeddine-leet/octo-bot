@@ -89,6 +89,7 @@ fun OnboardingScreen(vm: MainViewModel) {
     var bio by rememberSaveable { mutableStateOf("") }
     var emoji by rememberSaveable { mutableStateOf(AVATAR_EMOJIS[0]) }
     var colorHex by rememberSaveable { mutableStateOf(AVATAR_COLORS[0]) }
+    var interests by rememberSaveable { mutableStateOf(listOf<String>()) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
 
@@ -113,7 +114,7 @@ fun OnboardingScreen(vm: MainViewModel) {
             OnboardingMode.SignUp -> vm.signUp(
                 email = email,
                 password = password,
-                profile = NewProfile(normalized, displayName.trim(), emoji, colorHex, bio.trim()),
+                profile = NewProfile(normalized, displayName.trim(), emoji, colorHex, bio.trim(), interests),
             )
         }
         Unit
@@ -183,11 +184,16 @@ fun OnboardingScreen(vm: MainViewModel) {
                             emoji = emoji,
                             colorHex = colorHex,
                             usernameError = usernameError,
+                            interests = interests,
                             onDisplayName = { displayName = it.take(24) },
                             onUsername = { username = it },
                             onBio = { bio = it.take(120) },
                             onEmoji = { emoji = it },
                             onColor = { colorHex = it },
+                            onToggleInterest = { tag ->
+                                interests = if (tag in interests) interests - tag
+                                else if (interests.size < 5) interests + tag else interests
+                            },
                         )
                         Spacer(Modifier.height(24.dp))
                     }
@@ -324,11 +330,13 @@ private fun SignUpProfileSection(
     emoji: String,
     colorHex: String,
     usernameError: String?,
+    interests: List<String>,
     onDisplayName: (String) -> Unit,
     onUsername: (String) -> Unit,
     onBio: (String) -> Unit,
     onEmoji: (String) -> Unit,
     onColor: (String) -> Unit,
+    onToggleInterest: (String) -> Unit,
 ) {
     // Live preview of the profile card
     val preview = User(
@@ -387,6 +395,21 @@ private fun SignUpProfileSection(
         label = "Bio (optional)",
         minLines = 2,
     )
+
+    Spacer(Modifier.height(16.dp))
+    Text(
+        "Interests — pick up to 5 (${interests.size}/5)",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        "Your Home feed and Clubs open tuned to these.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    TagPicker(selected = interests, onToggle = onToggleInterest)
 
     Spacer(Modifier.height(16.dp))
     Text("Avatar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)

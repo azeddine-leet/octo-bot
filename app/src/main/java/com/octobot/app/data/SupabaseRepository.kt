@@ -121,6 +121,7 @@ class SupabaseRepository(context: Context) : Repository {
                     emoji = profile.emoji,
                     colorHex = profile.colorHex,
                     bio = profile.bio,
+                    tags = profile.tags,
                 ),
             )
             trackEvent("signup")
@@ -711,6 +712,7 @@ class SupabaseRepository(context: Context) : Repository {
         val emoji: String,
         @SerialName("color_hex") val colorHex: String,
         val bio: String,
+        val tags: List<String> = emptyList(),
     )
 
     @Serializable

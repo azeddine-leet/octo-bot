@@ -179,4 +179,6 @@ data class NewProfile(
     val emoji: String,
     val colorHex: String,
     val bio: String,
+    /** Interests picked at sign-up — the feed and clubs open pre-filtered to these. */
+    val tags: List<String> = emptyList(),
 )

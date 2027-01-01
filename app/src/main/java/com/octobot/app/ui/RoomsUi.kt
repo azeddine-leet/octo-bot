@@ -175,8 +175,13 @@ fun RoomsScreen(
     }
 
     val allTags = remember(state.rooms) { state.rooms.flatMap { it.tags }.distinct().sorted() }
-    val rooms = remember(state.rooms, filter) {
-        if (filter == null) state.rooms else state.rooms.filter { filter in it.tags }
+    val rooms = remember(state.rooms, filter, state.myUser) {
+        val mine = state.myUser?.tags ?: emptyList()
+        val filtered = if (filter == null) state.rooms else state.rooms.filter { filter in it.tags }
+        filtered.sortedWith(
+            compareByDescending<Room> { sharedTags(mine, it.tags) }
+                .thenByDescending { it.memberCount },
+        )
     }
 
     Scaffold(
