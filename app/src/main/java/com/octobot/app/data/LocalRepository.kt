@@ -684,6 +684,8 @@ class LocalRepository(context: Context) : Repository {
         Result.success(Unit)
     }
 
+    override suspend fun trackEvent(name: String) = Unit
+
     private companion object {
         const val PREFS_NAME = "octobot_db"
         const val KEY_DB = "db"

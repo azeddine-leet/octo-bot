@@ -40,9 +40,24 @@ class MainViewModel(private val repo: Repository = Repositories.default) : ViewM
         viewModelScope.launch {
             while (isActive) {
                 delay(20_000)
-                if (repo.state.value.myUser != null) runCatching { repo.refresh() }
+                if (repo.state.value.myUser != null) {
+                    runCatching { repo.refresh() }
+                    // Gate metrics: one app_open per hour per process.
+                    val now = System.currentTimeMillis()
+                    if (now - lastAppOpenAt > 60 * 60_000L) {
+                        lastAppOpenAt = now
+                        repo.trackEvent("app_open")
+                    }
+                }
             }
         }
+    }
+
+    private var lastAppOpenAt = 0L
+
+    /** Fire-and-forget product event (gate metrics). */
+    fun trackEvent(name: String) = viewModelScope.launch {
+        repo.trackEvent(name)
     }
 
     fun signUp(email: String, password: String, profile: NewProfile) = runAuth {

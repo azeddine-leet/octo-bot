@@ -115,6 +115,9 @@ interface Repository {
 
     /** Deletes a post (author or room host only, enforced server-side). */
     suspend fun deleteRoomPost(postId: String): Result<Unit>
+
+    /** Fire-and-forget product event (gate metrics). Never blocks, never fails. */
+    suspend fun trackEvent(name: String)
 }
 
 /** Single place to pick the production backend. */

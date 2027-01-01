@@ -193,6 +193,7 @@ fun QuestionCard(
                         modifier = Modifier.clickable {
                             val target = answerer
                             if (target != null) {
+                                vm.trackEvent("answer_card_shared")
                                 scope?.launch {
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         AnswerCard.share(context, q, target)

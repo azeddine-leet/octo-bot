@@ -34,5 +34,8 @@ select json_build_object(
     exists (select 1 from information_schema.columns
             where table_schema = 'public'
               and table_name in ('room_posts_view', 'room_comments_view')
-              and column_name = 'author_id')
+              and column_name = 'author_id'),
+  -- Events are identity-bearing (e.g. question_asked = the asker) — write-only.
+  'events_readable',
+    has_table_privilege('authenticated', 'public.events', 'SELECT')
 ) as result;

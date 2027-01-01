@@ -123,6 +123,7 @@ class SupabaseRepository(context: Context) : Repository {
                     bio = profile.bio,
                 ),
             )
+            trackEvent("signup")
             refresh()
         }
 
@@ -345,6 +346,7 @@ class SupabaseRepository(context: Context) : Repository {
                     mediaPath = mediaPath,
                 ),
             )
+            trackEvent("dm_sent")
         }
 
     override suspend fun deleteMessageForEveryone(messageId: String): Result<Unit> =
@@ -478,6 +480,7 @@ class SupabaseRepository(context: Context) : Repository {
             client.from("room_members").insert(
                 NewRoomMemberRow(roomId = roomId, userId = uid),
             )
+            trackEvent("room_joined")
             refresh()
         }
 
@@ -512,6 +515,7 @@ class SupabaseRepository(context: Context) : Repository {
             client.from("room_posts").insert(
                 NewRoomPostRow(roomId = roomId, authorId = uid, text = text, isSelfPost = asSelf),
             )
+            trackEvent("room_posted")
         }
 
     override suspend fun loadRoomComments(postId: String): Result<List<RoomComment>> =
@@ -552,9 +556,17 @@ class SupabaseRepository(context: Context) : Repository {
             client.postgrest.rpc("delete_room_post", DeleteRoomPostParams(postId = postId))
         }
 
+    override suspend fun trackEvent(name: String) {
+        val uid = auth.currentSessionOrNull()?.user?.id ?: return
+        runCatching {
+            client.from("events").insert(EventRow(userId = uid, name = name))
+        }
+    }
+
     override suspend fun ask(toUserId: String, text: String): Result<Unit> =
         repo {
             client.from("questions").insert(NewQuestionRow(toUserId = toUserId, text = text))
+            trackEvent("question_asked")
             refresh()
         }
 
@@ -566,6 +578,7 @@ class SupabaseRepository(context: Context) : Repository {
             }) {
                 filter { eq("id", questionId) }
             }
+            trackEvent("question_answered")
             refresh()
         }
 
@@ -873,6 +886,12 @@ class SupabaseRepository(context: Context) : Repository {
     @Serializable
     private data class RoomAnonHandleParams(
         val room: String,
+    )
+
+    @Serializable
+    private data class EventRow(
+        @SerialName("user_id") val userId: String,
+        val name: String,
     )
 
     @Serializable
